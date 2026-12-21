@@ -65,17 +65,16 @@ function headerCard(P, edit, onChange) {
 function renderAuth() {
   const v = $("v-auth"); v.textContent = "";
   const D = S.draft = S.draft || { avatar: "", cover: "", name: "", surname: "", birth: "", city: "", bio: "" };
-  const urlRoom = slug(new URLSearchParams(location.search).get("sala") || "");
-  const sala = h("span", { class: "sala", "data-s": "wait" }, h("i"), h("span", null, "Buscando…"));
-  const room = h("input", { class: "inp", type: "text", value: D.room || urlRoom || "cuchicheo", maxlength: 40, autocapitalize: "none", autocomplete: "off", spellcheck: "false", id: "a-room" });
+  const room = { value: CONFIG.SALA };   // la sala es fija (js/config.js) y no se muestra
+  const sala = h("span", { class: "sala", "data-s": "wait" }, signal(0, "Buscando el servidor"));
+  const sigOf = { wait: [1, "Buscando el servidor"], on: [3, "Servidor disponible"], off: [0, "Servidor no encontrado"] };
   const err = h("p", { class: "err", hidden: true });
   const btn = h("button", { class: "btn", type: "button", disabled: true }, "Crear cuenta");
   const inp = (id, label, key, attrs) => h("label", { class: "field", for: id }, label, h(attrs && attrs.tag === "textarea" ? "textarea" : "input", Object.assign({ id, type: "text", value: D[key], maxlength: 40, oninput: (e) => { D[key] = e.target.value; upd(); } }, attrs || {})));
-  const setSala = (s, t) => { sala.dataset.s = s; sala.lastChild.textContent = t; upd(); };
+  const setSala = (s, t) => { sala.dataset.s = s; const [l, lab] = sigOf[s] || sigOf.wait; sala.textContent = ""; sala.append(signal(l, t || lab)); upd(); };
   const upd = () => (btn.disabled = sala.dataset.s !== "on" || !clean(D.name) || !clean(D.surname));
   let seq = 0;
-  const check = async () => { const code = slug(room.value); if (!code) return setSala("wait", "Escribe el código"); const s = ++seq; if (sala.dataset.s !== "on") setSala("wait", "Buscando…"); const info = await probeRoom(code); if (s !== seq || S.view !== "auth") return; setSala(info ? "on" : "off", info ? "Servidor abierto" : "Servidor no encontrado"); };
-  let deb = null; room.oninput = () => { D.room = room.value; setSala("wait", "Buscando…"); clearTimeout(deb); deb = setTimeout(check, 700); };
+  const check = async () => { const code = slug(room.value); if (!code) return setSala("off"); const s = ++seq; if (sala.dataset.s !== "on") setSala("wait", "Buscando…"); const info = await probeRoom(code); if (s !== seq || S.view !== "auth") return; setSala(info ? "on" : "off", info ? "Servidor abierto" : "Servidor no encontrado"); };
   const poll = setInterval(() => { if (S.view !== "auth") clearInterval(poll); else check(); }, 15000);
   btn.onclick = async () => {
     btn.disabled = true; btn.textContent = "Creando cuenta…"; err.hidden = true;
@@ -94,8 +93,8 @@ function renderAuth() {
   };
   v.append(h("div", { class: "scroll" },
     h("div", { class: "form" },
-      h("div", null, h("h1", { style: "margin:8px 0 4px;font-size:1.8rem" }, "Cuchicheo"), h("p", { class: "hint" }, "Crea tu cuenta. Tus datos y tus claves se quedan en este teléfono.")),
-      h("div", null, h("div", { style: "display:flex;justify-content:space-between;align-items:center;margin-bottom:6px" }, h("label", { class: "hint", for: "a-room" }, "Código del servidor"), sala), room),
+            h("div", { style: "display:flex;justify-content:space-between;align-items:center" }, h("h1", { style: "margin:8px 0 4px;font-size:1.8rem" }, "Cuchicheo"), sala),
+      h("p", { class: "hint" }, "Crea tu cuenta. Tus datos y tus claves se quedan en este teléfono."),
       headerCard(D, true, (k, val) => (D[k] = val)),
       inp("a-name", "Nombre", "name", { autocomplete: "given-name", maxlength: 30 }), inp("a-surname", "Apellido", "surname", { autocomplete: "family-name", maxlength: 30 }),
       h("details", null, h("summary", { class: "hint", style: "cursor:pointer;padding:6px 0" }, "Más datos (opcional)"),
@@ -103,6 +102,9 @@ function renderAuth() {
       err, btn, h("p", { class: "hint" }, "Se te asignará un número de teléfono falso para que te encuentren, además de tu nombre."))));
   upd(); check();
 }
+
+/* indicador de senal tipo wifi: nivel 0 a 3 */
+const signal = (lvl, label) => { const e = h("span", { class: "sig", "data-l": lvl, role: "img", "aria-label": label, title: label }, h("i"), h("i"), h("i")); return e; };
 
 /* ---------- lista de chats ---------- */
 function renderList() {
@@ -115,7 +117,7 @@ function renderList() {
 function paintStatus() {
   const s = S.ui.status; if (!s) return;
   const on = S.hubOk; s.className = "status " + (on ? "on" : "off"); s.textContent = "";
-  s.append(h("i"), on ? "Servidor conectado" : S.peerOpen ? "Sin servidor: solo chat directo entre teléfonos" : "Sin conexión");
+  s.append(on ? signal(3, "Conectado") : S.peerOpen ? signal(2, "Sin servidor: solo chat directo") : signal(0, "Sin conexión"));
   if (on && S.vapid && pushOk() && Notification.permission === "default") s.append(h("button", { class: "ib", style: "margin-left:auto;width:auto;padding:0 10px;gap:6px;font-size:.8rem;display:inline-flex;align-items:center", onclick: () => syncPush(true) }, icon("bell"), "Activar avisos"));
   else if (on && S.pushOn) s.append(h("span", { style: "margin-left:auto;display:inline-flex;gap:4px;align-items:center" }, icon("bell"), "Avisos activos"));
 }
@@ -291,7 +293,7 @@ function renderProfile(p) {
     Object.values(S.contacts).forEach((c) => { if (c.sharedProf) sendRaw(c.id, profilePayload()); }); toast("Perfil guardado");
   };
   v.append(bar("Mi perfil"), h("div", { class: "scroll" }, headerCard(D, true, (k, val) => (D[k] = val)), h("div", { class: "form" },
-    h("div", { class: "panel" }, h("div", { class: "kv" }, h("span", { class: "hint" }, "Tu número"), h("b", { class: "mono" }, m.number || "—")), h("div", { class: "kv" }, h("span", { class: "hint" }, "Servidor"), h("b", null, S.hubOk ? "conectado (" + m.room + ")" : "sin conexión (" + m.room + ")")), h("p", { class: "hint", style: "margin:0" }, "Con tu número o tu nombre te encuentran en el buscador.")),
+    h("div", { class: "panel" }, h("div", { class: "kv" }, h("span", { class: "hint" }, "Tu número"), h("b", { class: "mono" }, m.number || "—")), h("div", { class: "kv" }, h("span", { class: "hint" }, "Servidor"), S.hubOk ? signal(3, "Conectado") : signal(0, "Sin conexión")), h("p", { class: "hint", style: "margin:0" }, "Con tu número o tu nombre te encuentran en el buscador.")),
     f("p-name", "Nombre", "name", { maxlength: 30 }), f("p-surname", "Apellido", "surname", { maxlength: 30 }), f("p-birth", "Fecha de nacimiento", "birth", { type: "date", maxlength: 12 }), f("p-city", "Ciudad", "city"), f("p-bio", "Sobre mí", "bio", { tag: "textarea", rows: 3, maxlength: 300 }), save,
     h("button", { class: "btn danger", onclick: (e) => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Toca otra vez: se borra todo de este teléfono"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Cerrar sesión y borrar datos"; }, 3500); return; } resetAll(); } }, "Cerrar sesión y borrar datos"),
     h("p", { class: "hint" }, "Tus claves viven solo en este teléfono. Si las borras, pierdes tu cuenta y tus mensajes."))));
@@ -314,6 +316,6 @@ window.addEventListener("online", () => { if (S.me) { startNet(); connectHub(); 
     S.contacts = (await KV.get("contacts")) || {}; S.chats = (await KV.get("chats")) || {}; S.groups = (await KV.get("groups")) || {}; S.outbox = (await KV.get("outbox")) || {};
     if (!Array.isArray(S.outbox)) S.outbox = [];
     for (const cid of Object.keys(S.chats)) msgsCache[cid] = (await KV.get("m:" + cid)) || [];
-    S.room = S.me.room; history.replaceState({ v: "list" }, ""); render("list"); startNet(); updateTitle();
+    S.room = CONFIG.SALA; history.replaceState({ v: "list" }, ""); render("list"); startNet(); updateTitle();
   } else { history.replaceState({ v: "auth" }, ""); render("auth"); }
 })();

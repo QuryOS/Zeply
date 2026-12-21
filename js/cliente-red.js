@@ -185,7 +185,7 @@ function hubDown(c) {
   if (c && S.hub !== c) return;
   if (c) { clearTimeout(c._timer); try { c.close(); } catch (e) {} }
   S.hub = null; S.hubOk = false; S.hubBusy = false; refreshUI();
-  clearTimeout(S.hubRetry); S.hubRetry = setTimeout(connectHub, 6000);
+  clearTimeout(S.hubRetry); S.hubRetry = setTimeout(connectHub, 3000);
 }
 async function hubData(c, d) {
   if (!d || c !== S.hub) return;
@@ -209,7 +209,11 @@ setInterval(() => {
   if (S.hubOk) { hubSend({ t: "ping" }); if (Date.now() - S.lastPong > 70000) hubDown(S.hub); }
   else if (S.me) connectHub();
   if (S.me) flush();
-}, 20000);
+}, 10000);
+/* al volver a la app o recuperar internet se reconecta al instante */
+function wake() { if (!S.me) return; if (S.peer && !S.peerOpen) { try { S.peer.reconnect(); } catch (e) {} } if (!S.hubOk) { S.hubBusy = false; connectHub(); } else hubSend({ t: "ping" }); flush(); }
+window.addEventListener("online", wake);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); });
 
 function startNet() {
   if (S.peer || !S.me) return;

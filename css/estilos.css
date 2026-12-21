@@ -99,3 +99,14 @@ button { cursor: pointer; border: 0; background: none; touch-action: manipulatio
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); margin-right: 8px; }
 .dot.on { background: var(--ok); }
 
+
+.sig { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; vertical-align: middle; }
+.sig i { width: 4px; border-radius: 1px; background: color-mix(in srgb, var(--muted) 40%, transparent); }
+.sig i:nth-child(1) { height: 5px; } .sig i:nth-child(2) { height: 10px; } .sig i:nth-child(3) { height: 16px; }
+.sig[data-l="1"] i:nth-child(-n+1) { background: var(--muted); }
+.sig[data-l="2"] i:nth-child(-n+2) { background: #e0a020; }
+.sig[data-l="3"] i { background: var(--ok); }
+.sala[data-s="off"] .sig i:nth-child(1) { background: var(--danger); }
+.sala[data-s="wait"] .sig { animation: sigp 1.2s ease-in-out infinite; }
+@keyframes sigp { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .sala[data-s="wait"] .sig { animation: none; } }

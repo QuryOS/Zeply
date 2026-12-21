@@ -23,7 +23,7 @@ function setPill(on, text) { isOpen = on === true; paintRack(); $("pill").classN
 async function keepAwake() { try { if (navigator.wakeLock) wake = await navigator.wakeLock.request("screen"); } catch (e) {} }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && peer && !closing) keepAwake(); });
 function openServer() {
-  const code = slug($("code").value);
+  const code = slug(CONFIG.SALA);
   if (!code) { showErr("Escribe un código para la sala."); return; }
   if (typeof Peer === "undefined") { showErr("No cargó la conexión directa. Revisa tu internet."); return; }
   cfg.code = code; saveCfg(); closing = false; retry = 0; setPill(false, "Abriendo…"); $("open").hidden = true; startPeer(); keepAwake();
@@ -31,20 +31,20 @@ function openServer() {
 function startPeer() {
   try { peer && peer.destroy(); } catch (e) {}
   peer = new Peer(hubId());
-  peer.on("open", () => { retry = 0; setPill(true, "Abierto: " + cfg.code); showShare(); });
+  peer.on("open", () => { retry = 0; setPill(true, "Abierto"); showShare(); });
   peer.on("connection", onConn);
   peer.on("disconnected", () => { if (!closing) { setPill(false, "Reconectando…"); $("open").hidden = true; setTimeout(() => { try { peer.reconnect(); } catch (e) {} }, 2000); } });
   peer.on("error", (e) => {
     if (closing) return;
     if (e.type === "unavailable-id") {
       if (retry++ < 6) { setPill(false, "Esperando que se libere el código…"); $("open").hidden = true; setTimeout(startPeer, 5000); }
-      else { setPill(false, "Cerrado"); showErr("Ese código ya está en uso. Prueba con otro."); }
+      else { setPill(false, "Cerrado"); showErr("Ya hay otro servidor abierto con esta sala. Ciérralo y vuelve a intentar."); }
     } else if (["network", "server-error", "socket-error", "socket-closed"].includes(e.type)) { setPill(false, "Sin conexión, reintentando…"); $("open").hidden = true; setTimeout(startPeer, 4000); }
   });
 }
 function closeServer() { closing = true; try { peer && peer.destroy(); } catch (e) {} peer = null; try { wake && wake.release(); } catch (e) {} Object.keys(online).forEach((k) => delete online[k]); setPill(false, "Cerrado"); $("share").hidden = true; render(); }
 function showShare() {
-  const url = new URL("index.html?sala=" + encodeURIComponent(cfg.code), location.href).href;
+  const url = new URL("index.html", location.href).href;
   $("link").textContent = url; $("qr").textContent = ""; $("qr").appendChild(qrCanvas(url, 220)); $("share").hidden = false;
 }
 $("open").onclick = openServer; $("close").onclick = closeServer;
@@ -270,9 +270,12 @@ setInterval(render, 5000);
   if (!cfg.push) cfg.push = { url: "", token: "", key: "" }; $("pk-url").value = cfg.push.url || ""; $("pk-token").value = cfg.push.token || "";
   users = (await KV.get("users")) || {};
   for (const id of Object.keys(users)) mail[id] = (await KV.get("mail:" + id)) || [];
-  $("code").value = cfg.code; $("ttl").value = String(cfg.ttlH); $("maxmsgs").value = String(cfg.maxMsgs);
+  cfg.code = slug(CONFIG.SALA); $("ttl").value = String(cfg.ttlH); $("maxmsgs").value = String(cfg.maxMsgs);
   setPill(false, "Cerrado"); render(); purge(false);
   if (!KV.ok()) showErr("Este navegador no deja guardar datos. No cierres ni recargues la página.");
+  /* se abre solo al cargar la pagina; espera a que cargue PeerJS */
+  for (let i = 0; i < 40 && typeof Peer === "undefined"; i++) await new Promise((r) => setTimeout(r, 500));
+  if (!peer && !closing) openServer();
 })();
 
 /* ---------- QR del enlace de la sala ---------- */

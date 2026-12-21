@@ -19,11 +19,10 @@
     <p class="hint">Este teléfono o computadora hace de servidor: pasa los mensajes cifrados, los guarda un tiempo si el destinatario no está y mantiene el buscador. No puede leer los mensajes.</p>
 
     <div class="panel">
-      <label class="field" for="code">Código de la sala<input id="code" type="text" value="cuchicheo" maxlength="40" autocapitalize="none" autocomplete="off" spellcheck="false"></label>
       <div style="display:flex;gap:10px"><button class="btn" id="open">Abrir servidor</button><button class="btn ghost" id="close" hidden>Cerrar</button></div>
       <span class="pill off" id="pill"><i></i><span id="pill-t">Cerrado</span></span>
       <div id="share" hidden style="display:grid;gap:10px">
-        <p class="hint">Quien abra este enlace o escanee el QR entra a la app con tu sala.</p>
+        <p class="hint">Quien abra este enlace o escanee el QR entra a la app. La conexión con tu servidor es automática.</p>
         <div id="qr"></div>
         <div class="panel mono" id="link" style="font-size:.85rem"></div>
         <button class="btn ghost" id="copy">Copiar enlace</button>
@@ -81,6 +80,7 @@
 
 <!-- Libreria de conexion entre telefonos (PeerJS) -->
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s)"></script>
+<script src="js/config.js"></script>
 <script src="js/vendor/qrcode.js"></script>
 <script src="js/comun.js"></script>
 <script src="js/servidor.js"></script>
