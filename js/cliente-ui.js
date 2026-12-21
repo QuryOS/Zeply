@@ -163,6 +163,8 @@ function bubble(m, cid) {
     b.append(h("img", { class: "pic", src, alt: "Foto", onclick: () => lightbox(src) })); if (m.text) b.append(h("div", null, m.text));
   } else if (m.k === "file") {
     b.append(h("div", { class: "file" }, ico("file"), h("div", { style: "min-width:0" }, h("div", { style: "font-weight:600;overflow-wrap:anywhere" }, m.name || "Archivo"), h("div", { class: "hint" }, fmtSize(m.size || 0) + " · ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); saveFile(m); } }, "Guardar")))));
+  } else if (m.k === "voice") {
+    b.append(Voice.bubble(m, cid)); b.classList.add("vb");
   } else b.append(document.createTextNode(m.text));
   const t = m.mine ? tickOf(m) : null;
   b.append(h("span", { class: "meta" }, fmtHM(m.ts), m.mine ? h("span", { class: "tick " + t[1] }, ico(t[0])) : null)); return b;
@@ -205,14 +207,31 @@ function renderChat(cid) {
   const ta = h("textarea", { rows: 1, placeholder: "Mensaje", "aria-label": "Mensaje", id: "composer" });
   const file = h("input", { type: "file", style: "display:none", onchange: () => { if (file.files[0]) attach(cid, file.files[0]); file.value = ""; } });
   let lastTyping = 0;
+  const sendBtn = h("button", { class: "ib send", "aria-label": "Enviar", onclick: () => doSend(), hidden: true }, icon("send"));
+  const micBtn = h("button", { class: "ib micb", "aria-label": "Grabar mensaje de voz", onclick: () => startVoice() }, icon("mic"));
+  const recDot = h("i", { class: "recdot" }), recTime = h("span", { class: "rectime" }, "0:00"), recWave = h("div", { class: "recwave" });
+  const recTrash = h("button", { class: "ib", "aria-label": "Descartar grabación" }, icon("trash")), recSend = h("button", { class: "ib send", "aria-label": "Enviar mensaje de voz" }, icon("send"));
+  const recbar = h("div", { class: "recbar" }, recTrash, recDot, recTime, recWave, recSend);
+  const composer = h("div", { class: "composer" }, h("button", { class: "ib", "aria-label": "Adjuntar", onclick: () => file.click() }, icon("clip")), ta, file, sendBtn, micBtn, recbar);
+  async function startVoice() {
+    let rec; try { rec = await Voice.record(); } catch (e) { toast(e && e.name === "NotAllowedError" ? "Permite el micrófono para grabar." : "Este teléfono no puede grabar audio."); return; }
+    composer.classList.add("recording"); recWave.textContent = ""; recTime.textContent = "0:00"; if (navigator.vibrate) navigator.vibrate(12);
+    const end = () => { composer.classList.remove("recording"); recWave.textContent = ""; };
+    rec.onlevel = (lv, t) => { recTime.textContent = Voice.fmt(t); const b = h("i"); b.style.height = Math.max(10, Math.round(lv * 100)) + "%"; recWave.append(b); while (recWave.childNodes.length > 36) recWave.firstChild.remove(); };
+    const finish = async () => { const r = await rec.stop(); end(); if (!r) return; if (r.dur < 1) { toast("Mensaje muy corto."); return; } await sendMessage(cid, { k: "voice", mime: r.mime, data: r.data, dur: r.dur, wave: r.wave }); paintMsgs(true); };
+    rec.onmax = () => { toast("Máximo " + Voice.MAX / 60 + " minutos."); finish(); };
+    recTrash.onclick = () => { rec.cancel(); end(); };
+    recSend.onclick = finish;
+  }
   const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; };
-  const doSend = async () => { const text = ta.value.trim(); if (!text) return; ta.value = ""; fit(); await sendMessage(cid, { k: "text", text: text.slice(0, 4000) }); paintMsgs(true); };
-  ta.oninput = () => { fit(); if (Date.now() - lastTyping > 3000 && ta.value) { lastTyping = Date.now(); sendEph(cid, { k: "typing" }); } };
+  const syncBtn = () => { const t = !!ta.value.trim(); sendBtn.hidden = !t; micBtn.hidden = t; };
+  const doSend = async () => { const text = ta.value.trim(); if (!text) return; ta.value = ""; fit(); syncBtn(); await sendMessage(cid, { k: "text", text: text.slice(0, 4000) }); paintMsgs(true); };
+  ta.oninput = () => { fit(); syncBtn(); if (Date.now() - lastTyping > 3000 && ta.value) { lastTyping = Date.now(); sendEph(cid, { k: "typing" }); } };
   ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer:coarse)").matches) { e.preventDefault(); doSend(); } };
   v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")),
     h("button", { style: "display:flex;gap:10px;align-items:center;flex:1;min-width:0;text-align:left", onclick: () => go("profile", cid[0] === "u" ? { t: "u", id: chatKeyOf(cid) } : { t: "g", id: chatKeyOf(cid) }) }, avatarEl(ent.av, "av sm"), h("div", { style: "min-width:0" }, h("div", { style: "font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, ent.title), sub)),
     h("button", { class: "ib", "aria-label": "Más", onclick: () => sheet([{ label: cid[0] === "u" ? "Ver perfil" : "Info del grupo", fn: () => go("profile", cid[0] === "u" ? { t: "u", id: chatKeyOf(cid) } : { t: "g", id: chatKeyOf(cid) }) }, { label: "Borrar chat", danger: true, confirm: true, fn: () => { delete S.chats[cid]; msgsCache[cid] = []; persist.chats(); persist.msgs(cid); back(); } }]) }, icon("more"))),
-    msgs, h("div", { class: "composer" }, h("button", { class: "ib", "aria-label": "Adjuntar", onclick: () => file.click() }, icon("clip")), ta, file, h("button", { class: "ib send", "aria-label": "Enviar", onclick: doSend }, icon("send"))));
+    msgs, composer);
   S.ui.msgs = msgs; S.ui.sub = sub; if (S.seen) delete S.seen[cid]; paintMsgs(true); refreshHeader(); markRead(cid);
 }
 
