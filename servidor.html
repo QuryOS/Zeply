@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Servidor Cuchicheo</title>
+<meta name="description" content="Servidor casero de Cuchicheo.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2b7de9">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/estilos.css">
+<link rel="stylesheet" href="css/servidor.css">
+</head>
+<body>
+<div class="view" id="app" style="overflow-y:auto">
+  <div class="bar"><h1>Servidor Cuchicheo</h1></div>
+  <div class="form">
+    <p class="hint">Este teléfono o computadora hace de servidor: pasa los mensajes cifrados, los guarda un tiempo si el destinatario no está y mantiene el buscador. No puede leer los mensajes.</p>
+
+    <div class="panel">
+      <label class="field" for="code">Código de la sala<input id="code" type="text" value="cuchicheo" maxlength="40" autocapitalize="none" autocomplete="off" spellcheck="false"></label>
+      <div style="display:flex;gap:10px"><button class="btn" id="open">Abrir servidor</button><button class="btn ghost" id="close" hidden>Cerrar</button></div>
+      <span class="pill off" id="pill"><i></i><span id="pill-t">Cerrado</span></span>
+      <div id="share" hidden style="display:grid;gap:10px">
+        <p class="hint">Quien abra este enlace o escanee el QR entra a la app con tu sala.</p>
+        <div id="qr"></div>
+        <div class="panel mono" id="link" style="font-size:.85rem"></div>
+        <button class="btn ghost" id="copy">Copiar enlace</button>
+      </div>
+      <p class="hint">Mantén esta página abierta y la pantalla encendida. Si la cierras, la gente puede seguir hablando directo entre teléfonos, pero no habrá buzón ni buscador.</p>
+    </div>
+
+    <div class="panel">
+      <b>Sala de servidores</b>
+      <div id="rack" class="racks"></div>
+      <p class="hint" id="rack-cap"></p>
+      <p class="hint">Dibujo de referencia: cada unidad representa 25 usuarios conectados. El límite real depende de este aparato y de la red, y no está medido.</p>
+    </div>
+
+    <div class="panel">
+      <b>Estado</b>
+      <div class="kv"><span>Usuarios registrados</span><b id="st-users">0</b></div>
+      <div class="kv"><span>Conectados ahora</span><b id="st-online">0</b></div>
+      <div class="kv"><span>Mensajes en espera</span><b id="st-mail">0</b></div>
+      <div class="kv"><span>Espacio del buzón</span><b id="st-size">0 KB</b></div>
+    </div>
+
+    <div class="panel">
+      <b>Buzón temporal</b>
+      <label class="field" for="ttl">Borrar mensajes sin entregar después de
+        <select id="ttl"><option value="6">6 horas</option><option value="24">24 horas</option><option value="48">48 horas</option><option value="168">7 días</option></select>
+      </label>
+      <label class="field" for="maxmsgs">Máximo de mensajes en espera por persona
+        <select id="maxmsgs"><option value="100">100</option><option value="300">300</option><option value="1000">1000</option></select>
+      </label>
+      <button class="btn ghost" id="purge">Vaciar el buzón ahora</button>
+    </div>
+
+    <div class="panel">
+      <b>Avisos con la app cerrada (opcional)</b>
+      <p class="hint">Una función gratis de Cloudflare solo manda un aviso vacío al teléfono. El mensaje sigue viajando cifrado por este servidor.</p>
+      <button class="btn ghost" id="pk-gen">Generar claves</button>
+      <div class="panel mono" id="pk-out" hidden style="font-size:.75rem;white-space:pre-wrap;user-select:all"></div>
+      <label class="field" for="pk-url">Dirección de la función<input id="pk-url" type="url" placeholder="https://cuchicheo.tu-cuenta.workers.dev" autocapitalize="none" autocomplete="off" spellcheck="false"></label>
+      <label class="field" for="pk-token">Token (opcional)<input id="pk-token" type="text" autocapitalize="none" autocomplete="off" spellcheck="false"></label>
+      <button class="btn" id="pk-save">Conectar</button>
+      <p class="hint" id="pk-st"></p>
+    </div>
+
+    <div class="panel">
+      <b>Usuarios</b>
+      <div id="users" style="display:grid;gap:4px"></div>
+      <p class="hint" id="users-empty">Todavía no se registra nadie.</p>
+    </div>
+
+    <button class="btn danger" id="wipe">Borrar todo (usuarios y mensajes)</button>
+    <p class="err" id="err" hidden></p>
+  </div>
+</div>
+
+<!-- Libreria de conexion entre telefonos (PeerJS) -->
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s)"></script>
+<script src="js/vendor/qrcode.js"></script>
+<script src="js/comun.js"></script>
+<script src="js/servidor.js"></script>
+</body>
+</html>

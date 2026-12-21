@@ -1,0 +1,16 @@
+/* Torres de servidores (solo servidor.html) */
+.racks { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; padding: 6px 0; }
+.rk { width: calc(20% - 7px); min-width: 54px; height: auto; }
+.u-txt { display: none; }
+.rk-frame { fill: color-mix(in srgb, var(--fg, #111) 8%, var(--panel)); stroke: var(--line); stroke-width: 2; }
+.u-body { fill: color-mix(in srgb, var(--fg, #111) 14%, var(--panel)); stroke: var(--line); }
+.u-slot { fill: color-mix(in srgb, var(--fg, #111) 10%, var(--panel)); }
+.u-fill { fill: var(--accent); }
+.u-txt { font: 700 9px ui-monospace, Menlo, monospace; fill: var(--muted); }
+.led { fill: var(--muted); }
+.unit.on .led { fill: var(--ok); } .unit.off .led { fill: var(--danger); }
+.unit.on .led { filter: drop-shadow(0 0 3px var(--ok)); } .unit.off .led { filter: drop-shadow(0 0 3px var(--danger)); }
+.act { fill: color-mix(in srgb, #f5a623 22%, transparent); transition: fill .15s; }
+.unit.flash .act { fill: #f5a623; }
+.unit.idle { opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .act { transition: none; } }

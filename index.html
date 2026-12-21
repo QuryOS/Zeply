@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cuchicheo</title>
+<meta name="description" content="Mensajería cifrada entre teléfonos con un servidor casero.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2b7de9">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+<div id="v-auth" class="view" hidden></div>
+<div id="v-list" class="view" hidden></div>
+<div id="v-chat" class="view" hidden></div>
+<div id="v-search" class="view" hidden></div>
+<div id="v-group" class="view" hidden></div>
+<div id="v-profile" class="view" hidden></div>
+<div id="toast" class="toast" hidden></div>
+
+<!-- Libreria de conexion entre telefonos (PeerJS) -->
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s)"></script>
+<script src="js/comun.js"></script>
+<script src="js/cliente-red.js"></script>
+<script src="js/cliente-ui.js"></script>
+</body>
+</html>
