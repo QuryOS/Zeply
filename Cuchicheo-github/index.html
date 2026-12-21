@@ -1,0 +1,907 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cuchicheo</title>
+<meta name="theme-color" content="#2b7de9">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2716%27 fill=%27%232b7de9%27/%3E%3Cpath d=%27M16 20h32v20H30l-8 8v-8h-6z%27 fill=%27%23fff%27/%3E%3C/svg%3E">
+<meta name="description" content="Mensajería cifrada entre teléfonos con un servidor casero.">
+<meta name="robots" content="noindex">
+<style>
+/* Layout: pantalla completa por vista (lista, chat, perfil...), tipo app de mensajería. Azul claro sobre gris azulado. */
+:root {
+  --bg: #ffffff; --panel: #f3f6f9; --fg: #14222d; --muted: #6a7b88; --line: #e3e9ee;
+  --accent: #2b7de9; --accent-fg: #ffffff; --in: #ffffff; --out: #d6e9ff; --chatbg: #e8eef4;
+  --ok: #1f9d63; --danger: #d6453d; --shadow: 0 2px 10px rgba(20,34,45,.12);
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1720; --panel: #17212b; --fg: #e8eef3; --muted: #8b9ba8; --line: #243240;
+    --accent: #4a9bff; --accent-fg: #06121f; --in: #182533; --out: #2b5278; --chatbg: #0b121a; --ok: #4cd08d; --danger: #ff7b73;
+    --shadow: 0 2px 10px rgba(0,0,0,.5); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1720; --panel: #17212b; --fg: #e8eef3; --muted: #8b9ba8; --line: #243240;
+  --accent: #4a9bff; --accent-fg: #06121f; --in: #182533; --out: #2b5278; --chatbg: #0b121a; --ok: #4cd08d; --danger: #ff7b73;
+  --shadow: 0 2px 10px rgba(0,0,0,.5); color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 16px; line-height: 1.4; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; touch-action: manipulation; }
+.view { height: 100dvh; display: flex; flex-direction: column; background: var(--bg); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+.bar { display: flex; align-items: center; gap: 10px; padding: 8px 10px; padding-top: calc(8px + env(safe-area-inset-top, 0px)); background: var(--bg); border-bottom: 1px solid var(--line); min-height: 56px; }
+.bar h1 { font-size: 1.2rem; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: var(--accent); font-size: 1.3rem; flex: 0 0 auto; }
+.ib:active { background: var(--panel); }
+.ib svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.scroll { flex: 1; overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; }
+.av { width: 48px; height: 48px; border-radius: 50%; flex: 0 0 auto; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 1.1rem; background-size: cover; background-position: center; overflow: hidden; }
+.av.sm { width: 40px; height: 40px; font-size: 1rem; }
+.row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; width: 100%; text-align: left; }
+.row:active { background: var(--panel); }
+.row .mid { flex: 1; min-width: 0; }
+.row .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .s { color: var(--muted); font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .r { text-align: right; font-size: 0.78rem; color: var(--muted); display: grid; gap: 4px; justify-items: end; flex: 0 0 auto; }
+.badge { background: var(--accent); color: var(--accent-fg); border-radius: 99px; min-width: 22px; padding: 1px 7px; font-size: 0.78rem; font-weight: 700; text-align: center; }
+.status { font-size: 0.8rem; padding: 4px 14px; background: var(--panel); color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.status i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); } .status.on i { background: var(--ok); } .status.off i { background: var(--danger); }
+.fab { position: absolute; right: 18px; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); width: 58px; height: 58px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); box-shadow: var(--shadow); display: grid; place-items: center; }
+.fab svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.msgs { flex: 1; overflow-y: auto; min-height: 0; background: var(--chatbg); padding: 10px 10px 6px; display: flex; flex-direction: column; gap: 3px; }
+.day { align-self: center; background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); font-size: 0.78rem; padding: 2px 10px; border-radius: 99px; margin: 8px 0 4px; }
+.b { max-width: min(82%, 520px); padding: 6px 10px 4px; border-radius: 14px; background: var(--in); box-shadow: 0 1px 1px rgba(0,0,0,.08); overflow-wrap: anywhere; white-space: pre-wrap; }
+.b.me { align-self: flex-end; background: var(--out); border-bottom-right-radius: 4px; }
+.b.them { align-self: flex-start; border-bottom-left-radius: 4px; }
+.b .who { font-size: 0.78rem; font-weight: 700; color: var(--accent); }
+.b img.pic { display: block; max-width: 100%; border-radius: 10px; margin: 2px 0; cursor: zoom-in; }
+.b .meta { float: right; margin: 6px 0 0 10px; font-size: 0.7rem; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; }
+.b .tick.read { color: var(--accent); } .b .tick.fail { color: var(--danger); font-weight: 700; }
+.file { display: flex; gap: 10px; align-items: center; background: color-mix(in srgb, var(--fg) 8%, transparent); border-radius: 10px; padding: 8px 10px; margin: 2px 0; }
+.file a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.composer { display: flex; align-items: flex-end; gap: 4px; padding: 6px 8px; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--bg); border-top: 1px solid var(--line); }
+.composer textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: var(--panel); border-radius: 20px; padding: 10px 14px; max-height: 120px; line-height: 1.3; }
+.send { background: var(--accent); color: var(--accent-fg); }
+.field { display: grid; gap: 6px; font-size: 0.85rem; color: var(--muted); }
+.field input, .field textarea, .field select, .inp { width: 100%; background: var(--panel); border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 1rem; color: var(--fg); outline: 0; }
+.field input:focus, .field textarea:focus, .inp:focus { border-color: var(--accent); }
+.av svg { width: 52%; height: 52%; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn { background: var(--accent); color: var(--accent-fg); border-radius: 12px; padding: 13px 18px; font-weight: 700; text-align: center; display: block; width: 100%; }
+.btn.ghost { background: none; color: var(--accent); border: 1.5px solid var(--line); }
+.btn.danger { background: none; color: var(--danger); border: 1.5px solid var(--line); }
+.btn:disabled { opacity: 0.45; }
+.form { padding: 16px; display: grid; gap: 14px; max-width: 520px; width: 100%; margin: 0 auto; }
+.cover { height: 130px; background: linear-gradient(135deg, #2b7de9, #6aa8f5); background-size: cover; background-position: center; position: relative; }
+.pavatar { margin: -44px 0 0 16px; width: 88px; height: 88px; border: 4px solid var(--bg); font-size: 2rem; position: relative; }
+.pick { position: absolute; right: 10px; bottom: 10px; background: rgba(0,0,0,.5); color: #fff; border-radius: 99px; padding: 6px 12px; font-size: 0.8rem; }
+.sala { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 0.8rem; color: var(--muted); }
+.sala i { width: 11px; height: 11px; border-radius: 50%; background: var(--muted); }
+.sala[data-s="on"] { color: var(--ok); } .sala[data-s="on"] i { background: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 25%, transparent); }
+.sala[data-s="off"] { color: var(--danger); } .sala[data-s="off"] i { background: var(--danger); }
+.hint { color: var(--muted); font-size: 0.88rem; }
+.err { color: var(--danger); font-weight: 600; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(90px + env(safe-area-inset-bottom, 0px)); background: #1c2833; color: #fff; padding: 10px 16px; border-radius: 12px; box-shadow: var(--shadow); max-width: 86vw; z-index: 50; font-size: 0.92rem; }
+.sheet { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
+.sheet > div { background: var(--bg); width: min(100%, 520px); border-radius: 18px 18px 0 0; padding: 8px 0 calc(12px + env(safe-area-inset-bottom, 0px)); max-height: 80dvh; overflow-y: auto; }
+.lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.9); z-index: 60; display: grid; place-items: center; }
+.lightbox img { max-width: 100%; max-height: 100%; }
+.sec { padding: 14px 16px 4px; font-size: 0.8rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+.empty { color: var(--muted); text-align: center; padding: 40px 24px; }
+.chk { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); flex: 0 0 auto; display: grid; place-items: center; font-size: .8rem; color: transparent; }
+.chk.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.panel { background: var(--panel); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+.kv { display: flex; justify-content: space-between; gap: 12px; } .kv b { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.pill { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 700; padding: 5px 12px; border-radius: 99px; background: var(--panel); width: fit-content; }
+.pill i { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); } .pill.on i { background: var(--ok); } .pill.off i { background: var(--danger); }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+@media (min-width: 760px) { .view { max-width: 560px; margin: 0 auto; border-left: 1px solid var(--line); border-right: 1px solid var(--line); } }
+.ico { display: inline-flex; vertical-align: middle; }
+.ico svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tick .ico svg { width: 1.45em; height: 1.1em; }
+.chk .ico svg { width: 0.95em; height: 0.95em; stroke-width: 3; }
+.row .s .ico { margin-right: 4px; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); margin-right: 8px; }
+.dot.on { background: var(--ok); }
+
+.racks { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; padding: 6px 0; }
+.rk { width: calc(20% - 7px); min-width: 54px; height: auto; }
+.u-txt { display: none; }
+.rk-frame { fill: color-mix(in srgb, var(--fg, #111) 8%, var(--panel)); stroke: var(--line); stroke-width: 2; }
+.u-body { fill: color-mix(in srgb, var(--fg, #111) 14%, var(--panel)); stroke: var(--line); }
+.u-slot { fill: color-mix(in srgb, var(--fg, #111) 10%, var(--panel)); }
+.u-fill { fill: var(--accent); }
+.u-txt { font: 700 9px ui-monospace, Menlo, monospace; fill: var(--muted); }
+.led { fill: var(--muted); }
+.unit.on .led { fill: var(--ok); } .unit.off .led { fill: var(--danger); }
+.unit.on .led { filter: drop-shadow(0 0 3px var(--ok)); } .unit.off .led { filter: drop-shadow(0 0 3px var(--danger)); }
+.act { fill: color-mix(in srgb, #f5a623 22%, transparent); transition: fill .15s; }
+.unit.flash .act { fill: #f5a623; }
+.unit.idle { opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .act { transition: none; } }
+</style>
+</head><body>
+<div id="v-auth" class="view" hidden></div>
+<div id="v-list" class="view" hidden></div>
+<div id="v-chat" class="view" hidden></div>
+<div id="v-search" class="view" hidden></div>
+<div id="v-group" class="view" hidden></div>
+<div id="v-profile" class="view" hidden></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s)"></script>
+<script>
+/* ===== utilidades comunes ===== */
+const $ = (id) => document.getElementById(id);
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  if (props) for (const k in props) {
+    const v = props[k];
+    if (k === "class") e.className = v; else if (k === "style") e.style.cssText = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, ""); else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of kids.flat(2)) { if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  return e;
+}
+const clean = (s, n) => String(s || "").replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n || 40);
+const norm = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const slug = (s) => norm(s).replace(/[^a-z0-9]/g, "").slice(0, 40);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const rid = () => { const b = new Uint8Array(9); crypto.getRandomValues(b); return Array.from(b).map((x) => ("0" + x.toString(16)).slice(-2)).join(""); };
+
+/* Guardado en IndexedDB; si falla, queda en memoria mientras la página esté abierta */
+const KV = (function () {
+  let db = null; const mem = {};
+  return {
+    open(name) {
+      return new Promise((res) => {
+        try {
+          const r = indexedDB.open(name, 1);
+          r.onupgradeneeded = () => r.result.createObjectStore("kv");
+          r.onsuccess = () => { db = r.result; res(true); };
+          r.onerror = r.onblocked = () => res(false);
+        } catch (e) { res(false); }
+      });
+    },
+    get(k) {
+      return new Promise((res) => {
+        if (!db) { res(mem[k] == null ? null : mem[k]); return; }
+        try { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result == null ? null : q.result); q.onerror = () => res(null); }
+        catch (e) { res(null); }
+      });
+    },
+    set(k, v) {
+      mem[k] = v;
+      if (!db) return Promise.resolve();
+      return new Promise((res) => {
+        try {
+          const t = db.transaction("kv", "readwrite"), s = t.objectStore("kv");
+          if (v == null) s.delete(k); else s.put(v, k);
+          t.oncomplete = t.onerror = t.onabort = () => res();
+        } catch (e) { res(); }
+      });
+    },
+    ok() { return !!db; }
+  };
+})();
+
+/* ===== cifrado (WebCrypto) ===== */
+const TE = new TextEncoder(), TD = new TextDecoder();
+function toB64(buf) {
+  const u = buf instanceof Uint8Array ? buf : new Uint8Array(buf); let s = "";
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function fromB64(s) { const t = atob(s), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; }
+const hex = (buf) => Array.from(new Uint8Array(buf)).map((b) => ("0" + b.toString(16)).slice(-2)).join("");
+const idFromPubSig = async (pubSigB64) => hex(await crypto.subtle.digest("SHA-256", fromB64(pubSigB64))).slice(0, 16);
+async function genIdentity() {
+  const enc = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+  const sig = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+  const pubEnc = toB64(await crypto.subtle.exportKey("raw", enc.publicKey)), pubSig = toB64(await crypto.subtle.exportKey("raw", sig.publicKey));
+  return { keys: { encPriv: enc.privateKey, sigPriv: sig.privateKey }, pubEnc, pubSig, id: await idFromPubSig(pubSig) };
+}
+const ECDSA = { name: "ECDSA", hash: "SHA-256" };
+const sigPubCache = {}, pairCache = {}, groupCache = {};
+async function verifySig(pubSigB64, text, sigB64) {
+  try {
+    const k = sigPubCache[pubSigB64] || (sigPubCache[pubSigB64] = await crypto.subtle.importKey("raw", fromB64(pubSigB64), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]));
+    return await crypto.subtle.verify(ECDSA, k, fromB64(sigB64), TE.encode(text));
+  } catch (e) { return false; }
+}
+const signText = async (sigPriv, text) => toB64(await crypto.subtle.sign(ECDSA, sigPriv, TE.encode(text)));
+async function pairKey(encPriv, otherPubEncB64) {
+  if (pairCache[otherPubEncB64]) return pairCache[otherPubEncB64];
+  const pub = await crypto.subtle.importKey("raw", fromB64(otherPubEncB64), { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const bits = await crypto.subtle.deriveBits({ name: "ECDH", public: pub }, encPriv, 256);
+  const hk = await crypto.subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: TE.encode("cuchicheo1"), info: TE.encode("pair") }, hk, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  return (pairCache[otherPubEncB64] = key);
+}
+async function groupKeyFrom(b64) {
+  return groupCache[b64] || (groupCache[b64] = await crypto.subtle.importKey("raw", fromB64(b64), "AES-GCM", false, ["encrypt", "decrypt"]));
+}
+const newGroupKeyB64 = () => toB64(crypto.getRandomValues(new Uint8Array(32)));
+async function aesEnc(key, obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, TE.encode(JSON.stringify(obj)));
+  return { iv: toB64(iv), ct: toB64(ct) };
+}
+async function aesDec(key, iv, ct) { return JSON.parse(TD.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(iv) }, key, fromB64(ct)))); }
+const sigText = (e) => [e.id, e.from, e.ts, e.g || "", e.iv, e.ct].join("|");
+
+/* ===== imágenes ===== */
+function resizeImage(file, max, q, crop) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      let w = img.width, hh = img.height, sx = 0, sy = 0, sw = w, sh = hh, cw, ch;
+      if (crop) {
+        cw = crop.w; ch = crop.h; const r = cw / ch;
+        if (w / hh > r) { sw = hh * r; sx = (w - sw) / 2; } else { sh = w / r; sy = (hh - sh) / 2; }
+      } else { const s = Math.min(1, max / Math.max(w, hh)); cw = Math.round(w * s); ch = Math.round(hh * s); }
+      const c = document.createElement("canvas"); c.width = cw; c.height = ch;
+      c.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch); URL.revokeObjectURL(url);
+      res({ dataUrl: c.toDataURL("image/jpeg", q), w: cw, h: ch });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("imagen")); };
+    img.src = url;
+  });
+}
+const fmtSize = (n) => (n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB");
+const pad2 = (n) => String(n).padStart(2, "0");
+const fmtHM = (ts) => { const d = new Date(ts); return pad2(d.getHours()) + ":" + pad2(d.getMinutes()); };
+function fmtDay(ts) {
+  const d = new Date(ts), t = new Date(), y = new Date(Date.now() - 86400000);
+  if (d.toDateString() === t.toDateString()) return "Hoy"; if (d.toDateString() === y.toDateString()) return "Ayer";
+  return d.toLocaleDateString("es", { day: "numeric", month: "long", year: d.getFullYear() === t.getFullYear() ? undefined : "numeric" });
+}
+const COLORS = ["#e17076", "#eda86c", "#a695e7", "#7bc862", "#6ec9cb", "#65aadd", "#ee7aae"];
+const colorOf = (s) => { let x = 0; for (const c of String(s)) x = (x * 31 + c.charCodeAt(0)) >>> 0; return COLORS[x % COLORS.length]; };
+const ICON = {
+  back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>', search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  send: '<svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 17-3-7z"/></svg>', clip: '<svg viewBox="0 0 24 24"><path d="M20 11l-8 8a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg>',
+  more: '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></svg>', pen: '<svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', check2: '<svg viewBox="0 0 28 24"><path d="M2 12.5l4.5 4.5L16 7.5M11.5 15.5l1.5 1.5L23 7.5"/></svg>', clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>', alert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.5"/></svg>', image: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>', file: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/></svg>',
+  bell: '<svg viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4"/></svg>', user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/></svg>', group: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c1-5 11-5 12 0M15 15c3-1 6 1 6 5"/></svg>'
+};
+const b64u = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (s) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
+const icon = (n) => { const s = document.createElement("span"); s.innerHTML = ICON[n]; return s.firstChild; };
+const ico = (n) => { const s = document.createElement("span"); s.className = "ico"; s.innerHTML = ICON[n]; return s; };
+
+/* ===== app de chat: estado, red y mensajes ===== */
+const S = {
+  me: null, keys: null, contacts: {}, chats: {}, groups: {}, outbox: [],
+  peer: null, peerOpen: false, hub: null, hubOk: false, hubBusy: false, lastPong: 0,
+  directs: {}, directFail: {}, typing: {}, reqs: {}, parked: [], room: "", ttlH: 48,
+  view: "", param: null, ui: {}, draft: null
+};
+const msgsCache = {};
+const TTL = () => S.ttlH * 3600e3;
+const persist = {
+  me: () => KV.set("me", S.me), contacts: () => KV.set("contacts", S.contacts), chats: () => KV.set("chats", S.chats),
+  groups: () => KV.set("groups", S.groups), outbox: () => KV.set("outbox", S.outbox), msgs: (cid) => KV.set("m:" + cid, msgsCache[cid] || [])
+};
+const getMsgs = (cid) => (msgsCache[cid] = msgsCache[cid] || []);
+const fullName = (c) => (c ? (c.name + " " + c.surname).trim() : "Desconocido");
+const cardOf = (c) => ({ id: c.id, name: c.name, surname: c.surname, number: c.number || "", avatar: c.avatar || "", pubEnc: c.pubEnc, pubSig: c.pubSig });
+
+/* ---------- contactos y chats ---------- */
+async function ensureContact(cd, extra) {
+  if (!cd || !cd.id || !validB64(cd.pubEnc) || !validB64(cd.pubSig)) return null;
+  const ex = S.contacts[cd.id];
+  if (ex) {
+    if (ex.pubSig !== cd.pubSig || ex.pubEnc !== cd.pubEnc) return ex;          // se conserva la primera clave
+    ex.name = clean(cd.name, 30) || ex.name; ex.surname = clean(cd.surname, 30) || ex.surname; if (cd.number) ex.number = cd.number; if (cd.avatar !== undefined && String(cd.avatar).length < 20000) ex.avatar = cd.avatar;
+    return ex;
+  }
+  if ((await idFromPubSig(cd.pubSig)) !== cd.id) return null;                    // la clave debe corresponder al id
+  const c = Object.assign(cardOf(cd), { name: clean(cd.name, 30), surname: clean(cd.surname, 30), avatar: String(cd.avatar || "").length < 20000 ? cd.avatar || "" : "" }, extra || {});
+  S.contacts[c.id] = c; persist.contacts(); return c;
+}
+function validB64(s) { try { return typeof s === "string" && s.length < 200 && fromB64(s).length === 65; } catch (e) { return false; } }
+function ensureChat(cid) {
+  if (!S.chats[cid]) { S.chats[cid] = { id: cid, type: cid[0], ts: Date.now(), unread: 0, last: null }; persist.chats(); }
+  return S.chats[cid];
+}
+const chatKeyOf = (cid) => cid.slice(2);
+const recipientsOf = (cid) => cid[0] === "u" ? [chatKeyOf(cid)] : (S.groups[chatKeyOf(cid)] ? S.groups[chatKeyOf(cid)].members.map((m) => m.id).filter((i) => i !== S.me.id) : []);
+function previewOf(m) {
+  const who = m.mine ? "Tú: " : "";
+  if (m.k === "img") return who + "Foto" + (m.text ? " " + m.text : ""); if (m.k === "file") return who + (m.name || "Archivo"); if (m.k === "sys") return m.text; return who + m.text;
+}
+function pushMsg(cid, m) {
+  const list = getMsgs(cid); if (list.some((x) => x.id === m.id)) return false;
+  list.push(m); const ch = ensureChat(cid); ch.ts = m.ts; ch.last = { text: previewOf(m), ts: m.ts, mine: !!m.mine, ic: m.k === "img" ? "image" : m.k === "file" ? "file" : "" };
+  persist.msgs(cid); persist.chats(); return true;
+}
+function sysMsg(cid, text) { pushMsg(cid, { id: "s" + rid(), k: "sys", text, ts: Date.now(), mine: false, from: "" }); }
+
+/* ---------- sobres cifrados ---------- */
+async function buildEnv(cid, payload, eph) {
+  const to = recipientsOf(cid), id = rid(), ts = Date.now();
+  let key;
+  if (cid[0] === "u") { const c = S.contacts[chatKeyOf(cid)]; if (!c) throw new Error("sin contacto"); key = await pairKey(S.keys.encPriv, c.pubEnc); }
+  else { const g = S.groups[chatKeyOf(cid)]; if (!g) throw new Error("sin grupo"); key = await groupKeyFrom(g.key); }
+  const { iv, ct } = await aesEnc(key, payload);
+  const env = { id, from: S.me.id, to, ts, iv, ct }; if (cid[0] === "g") env.g = chatKeyOf(cid); if (eph) env.eph = 1; else if (payload && ["text", "img", "file", "ginv"].includes(payload.k)) env.n = 1;
+  env.sig = await signText(S.keys.sigPriv, sigText(env)); return env;
+}
+function queue(env, cid, isMsg) {
+  S.outbox.push({ env, mid: env.id, cid, at: Date.now(), pending: env.to.slice(), isMsg: !!isMsg }); persist.outbox(); flush();
+}
+async function sendRaw(uid, payload) { if (!S.contacts[uid]) return; try { queue(await buildEnv("u:" + uid, payload, false), "u:" + uid, false); } catch (e) {} }
+async function sendEph(cid, payload) {
+  try {
+    const env = await buildEnv(cid, payload, true);
+    if (S.hubOk) hubSend({ t: "send", env }); else for (const uid of env.to) { const c = S.directs[uid]; if (c && c.open) c.send({ t: "direct", env }); }
+  } catch (e) {}
+}
+async function sendMessage(cid, payload) {
+  const ch = ensureChat(cid), env = await buildEnv(cid, payload, false);
+  const rec = Object.assign({ id: env.id, mine: true, from: S.me.id, ts: env.ts, to: env.to, rc: {}, st: "wait" }, payload);
+  pushMsg(cid, rec); queue(env, cid, true);
+  if (cid[0] === "u") { const c = S.contacts[chatKeyOf(cid)]; if (c && !c.sharedProf) { c.sharedProf = true; persist.contacts(); sendRaw(c.id, profilePayload()); } }
+  refreshUI(); return rec;
+}
+const profilePayload = () => ({ k: "prof", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar || "", cover: S.me.cover || "", birth: S.me.birth || "", city: S.me.city || "", bio: S.me.bio || "" });
+
+/* ---------- avisos con la app cerrada (Web Push vacio, el contenido viaja por el servidor) ---------- */
+const pushOk = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+async function syncPush(ask) {
+  try {
+    if (!pushOk() || !S.vapid || !S.hubOk) return;
+    if (Notification.permission === "default" && ask) await Notification.requestPermission();
+    if (Notification.permission !== "granted") { paintStatus(); return; }
+    const reg = await navigator.serviceWorker.register("sw.js");
+    await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && S.me.pushKey !== S.vapid) { try { await sub.unsubscribe(); } catch (e) {} sub = null; }
+    if (!sub) { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(S.vapid) }); S.me.pushKey = S.vapid; persist.me(); }
+    hubSend({ t: "push", sub: { endpoint: sub.endpoint } }); S.pushOn = true; paintStatus();
+  } catch (e) { S.pushErr = String(e && e.message || e); paintStatus(); }
+}
+
+/* ---------- entrega: servidor o directo ---------- */
+let flushing = false, flushAgain = false;
+async function flush() {
+  if (flushing) { flushAgain = true; return; } flushing = true;
+  try { do { flushAgain = false; await flushOnce(); } while (flushAgain); } finally { flushing = false; }
+}
+function failOut(it) { const m = getMsgs(it.cid).find((x) => x.id === it.mid); if (m && m.st !== "sent") { m.st = "fail"; persist.msgs(it.cid); } }
+async function flushOnce() {
+  const now = Date.now();
+  for (const it of S.outbox.slice()) if (now - it.at > TTL()) { if (it.isMsg) failOut(it); S.outbox = S.outbox.filter((x) => x !== it); }
+  if (!S.outbox.length) { persist.outbox(); return; }
+  if (S.hubOk) {
+    for (const it of S.outbox) if (!it.sentAt || now - it.sentAt > 12000) { it.sentAt = now; hubSend({ t: "send", env: it.env }); }
+    return;
+  }
+  if (!S.peerOpen) return;
+  const uids = [...new Set(S.outbox.flatMap((it) => it.pending))];
+  for (const uid of uids) {
+    const c = await getDirect(uid); if (!c) continue;
+    for (const it of S.outbox.slice()) {
+      if (!it.pending.includes(uid)) continue;
+      if (!(await directSend(c, it.env))) break;
+      it.pending = it.pending.filter((x) => x !== uid);
+      if (!it.pending.length) { onSent(it.mid); S.outbox = S.outbox.filter((x) => x !== it); }
+    }
+  }
+  persist.outbox(); refreshUI();
+}
+function onSent(mid) {
+  const it = S.outbox.find((x) => x.mid === mid); if (!it) return;
+  const m = getMsgs(it.cid).find((x) => x.id === mid); if (m && m.st === "wait") { m.st = "sent"; persist.msgs(it.cid); }
+  S.outbox = S.outbox.filter((x) => x !== it); persist.outbox(); refreshUI();
+}
+
+/* conexiones directas entre teléfonos (cuando no hay servidor) */
+const dpend = {}, dwait = {}, acks = {};
+function directFailed(msg) { const m = String(msg || "").match(/cuch-u-([0-9a-f]{16})/); if (m && dwait[m[1]]) dwait[m[1]](); }
+function getDirect(uid) {
+  const ex = S.directs[uid]; if (ex && ex.open) return Promise.resolve(ex);
+  if (S.directFail[uid] && Date.now() - S.directFail[uid] < 30000) return Promise.resolve(null);
+  if (dpend[uid]) return dpend[uid];
+  return (dpend[uid] = new Promise((res) => {
+    if (!S.peer || !S.peerOpen) { delete dpend[uid]; res(null); return; }
+    const c = S.peer.connect("cuch-u-" + uid, { reliable: true });
+    const done = (r) => { clearTimeout(t); delete dpend[uid]; delete dwait[uid]; if (!r) S.directFail[uid] = Date.now(); res(r); };
+    const t = setTimeout(() => { try { c.close(); } catch (e) {} done(null); }, 6000);
+    dwait[uid] = () => done(null);
+    c.on("open", () => { S.directs[uid] = c; wireDirect(c, uid); done(c); });
+    c.on("error", () => done(null));
+  }));
+}
+function wireDirect(c, uid) {
+  c.on("data", (d) => onDirectData(c, d));
+  c.on("close", () => { if (S.directs[uid] === c) delete S.directs[uid]; });
+}
+function directSend(c, env) {
+  return new Promise((res) => {
+    const t = setTimeout(() => { delete acks[env.id]; res(false); }, 5000);
+    acks[env.id] = () => { clearTimeout(t); delete acks[env.id]; res(true); };
+    try { c.send({ t: "direct", env }); } catch (e) { clearTimeout(t); res(false); }
+  });
+}
+async function onDirectData(c, d) {
+  if (!d) return;
+  if (d.t === "dack") { acks[d.id] && acks[d.id](); return; }
+  if (d.t === "direct" && d.env) {
+    const ok = await enqueueEnv(d.env, "direct");
+    if (ok) { try { c.send({ t: "dack", id: d.env.id }); } catch (e) {} const uid = d.env.from; if (S.contacts[uid] && (!S.directs[uid] || !S.directs[uid].open)) { S.directs[uid] = c; } }
+  }
+}
+
+/* ---------- servidor (relevo, buzón y buscador) ---------- */
+function hubSend(o) { try { S.hub && S.hub.open && S.hub.send(o); } catch (e) {} }
+function hubReq(o) {
+  return new Promise((res) => {
+    if (!S.hubOk) { res(null); return; }
+    const r = rid(); S.reqs[r] = res; hubSend(Object.assign({ rid: r }, o));
+    setTimeout(() => { if (S.reqs[r]) { delete S.reqs[r]; res(null); } }, 8000);
+  });
+}
+function connectHub() {
+  if (S.hubBusy || S.hubOk || !S.peer || !S.peerOpen || !S.room) return;
+  S.hubBusy = true;
+  const c = S.hub = S.peer.connect("cuch-h-" + S.room, { reliable: true });
+  const timer = setTimeout(() => { if (!S.hubOk) hubDown(c); }, 12000);
+  c._timer = timer;
+  c.on("open", () => c.send({ t: "login", id: S.me.id }));
+  c.on("data", (d) => hubData(c, d));
+  c.on("close", () => hubDown(c)); c.on("error", () => hubDown(c));
+}
+function hubDown(c) {
+  if (c && S.hub !== c) return;
+  if (c) { clearTimeout(c._timer); try { c.close(); } catch (e) {} }
+  S.hub = null; S.hubOk = false; S.hubBusy = false; refreshUI();
+  clearTimeout(S.hubRetry); S.hubRetry = setTimeout(connectHub, 6000);
+}
+async function hubData(c, d) {
+  if (!d || c !== S.hub) return;
+  switch (d.t) {
+    case "challenge": hubSend({ t: "auth", sig: await signText(S.keys.sigPriv, "login|" + d.nonce) }); break;
+    case "unknown": hubSend({ t: "register", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar || "", pubEnc: S.me.pubEnc, pubSig: S.me.pubSig, number: S.me.number || "" }); break;
+    case "authok":
+      clearTimeout(c._timer); S.hubOk = true; S.hubBusy = false; S.lastPong = Date.now(); if (d.ttlH) S.ttlH = d.ttlH;
+      if (d.number && S.me.number !== d.number) { S.me.number = d.number; persist.me(); }
+      if (d.vapid) S.vapid = d.vapid; else S.vapid = "";
+      syncPush(false); refreshUI(); flush(); break;
+    case "msg": { const ok = await enqueueEnv(d.env, "hub"); if (ok) hubSend({ t: "ack", ids: [d.env.id] }); break; }
+    case "sent": onSent(d.id); break;
+    case "results": case "users": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
+    case "expired": for (const cid of Object.keys(S.chats)) { let ch = false; getMsgs(cid).forEach((m) => { if (m.mine && d.ids.includes(m.id) && !Object.keys(m.rc || {}).length) { m.st = "fail"; ch = true; } }); if (ch) persist.msgs(cid); } refreshUI(); break;
+    case "pong": S.lastPong = Date.now(); break;
+    case "err": if (d.code === "banned") { fatal("El administrador bloqueó esta cuenta."); } else if (d.code === "exists") { fatal("Esta cuenta ya existe en el servidor con otras claves."); } break;
+  }
+}
+setInterval(() => {
+  if (S.hubOk) { hubSend({ t: "ping" }); if (Date.now() - S.lastPong > 70000) hubDown(S.hub); }
+  else if (S.me) connectHub();
+  if (S.me) flush();
+}, 20000);
+
+function startNet() {
+  if (S.peer || !S.me) return;
+  const p = S.peer = new Peer("cuch-u-" + S.me.id); let tries = 0;
+  p.on("open", () => { S.peerOpen = true; connectHub(); flush(); refreshUI(); });
+  p.on("connection", (conn) => {
+    conn.on("data", (d) => onDirectData(conn, d));
+    conn.on("close", () => { for (const k in S.directs) if (S.directs[k] === conn) delete S.directs[k]; });
+  });
+  p.on("disconnected", () => { S.peerOpen = false; refreshUI(); setTimeout(() => { try { p.reconnect(); } catch (e) {} }, 2500); });
+  p.on("error", (e) => {
+    const msg = String(e.message || "");
+    if (e.type === "unavailable-id") {
+      try { p.destroy(); } catch (x) {} S.peer = null;
+      if (tries++ < 8) setTimeout(startNet, 5000); else toast("Tu cuenta parece abierta en otra pestaña. Ciérrala allí.");
+    } else if (e.type === "peer-unavailable") { if (msg.includes("cuch-h-")) hubDown(S.hub); else directFailed(msg); }
+    else if (["network", "server-error", "socket-error", "socket-closed"].includes(e.type)) { S.peerOpen = false; refreshUI(); }
+  });
+}
+
+/* ---------- recepción ---------- */
+let envQ = Promise.resolve();
+function enqueueEnv(env, via) { const p = envQ.then(() => processEnv(env, via)).catch(() => true); envQ = p.then(() => {}); return p; }
+async function processEnv(env, via) {
+  if (!env || typeof env.id !== "string" || !env.from || !env.iv || !env.ct || !env.sig) return true;
+  if (env.from === S.me.id) return true;
+  let c = S.contacts[env.from];
+  if (!c) { const list = await hubReq({ t: "users", ids: [env.from] }); if (list && list[0]) c = await ensureContact(list[0], { stranger: true }); if (!c) return false; }
+  if (!(await verifySig(c.pubSig, sigText(env), env.sig))) return true;
+  let key;
+  try { key = env.g ? (S.groups[env.g] ? await groupKeyFrom(S.groups[env.g].key) : null) : await pairKey(S.keys.encPriv, c.pubEnc); } catch (e) { return true; }
+  if (!key) { if (env.g && !S.parked.some((x) => x.id === env.id)) S.parked.push(env); return false; }
+  let p; try { p = await aesDec(key, env.iv, env.ct); } catch (e) { return true; }
+  await applyPayload(env, c, p); return true;
+}
+async function applyPayload(env, c, p) {
+  const cid = env.g ? "g:" + env.g : "u:" + env.from;
+  if (p.k === "text" || p.k === "img" || p.k === "file") {
+    if (env.g && !S.groups[env.g]) return;
+    const ch = ensureChat(cid);
+    const isNew = pushMsg(cid, { id: env.id, mine: false, from: env.from, ts: env.ts, k: p.k, text: String(p.text || "").slice(0, 4000), name: p.name, mime: p.mime, size: p.size, data: p.data, w: p.w, h: p.h, rs: 0 });
+    if (!isNew) return;
+    if (S.view === "chat" && S.param === cid && document.visibilityState === "visible") markRead(cid);
+    else { ch.unread = (ch.unread || 0) + 1; persist.chats(); sendReceipts(cid, [env.id], "d"); notifyNew(cid, c); }
+    S.typing[cid] = null; refreshUI(); return;
+  }
+  if (p.k === "rcpt") {
+    const rc = p.g ? "g:" + p.g : "u:" + env.from, lvl = p.s === "r" ? "r" : "d";
+    let ch = false;
+    for (const m of getMsgs(rc)) if (m.mine && (p.ids || []).includes(m.id)) { if (m.rc[env.from] !== "r") { m.rc[env.from] = lvl; ch = true; } }
+    if (ch) { persist.msgs(rc); refreshUI(); } return;
+  }
+  if (p.k === "typing") { S.typing[cid] = { who: env.from, until: Date.now() + 5000 }; refreshHeader(); setTimeout(refreshHeader, 5200); return; }
+  if (p.k === "prof") {
+    if (S.contacts[env.from]) {
+      Object.assign(S.contacts[env.from], { name: clean(p.name, 30) || c.name, surname: clean(p.surname, 30) || c.surname, cover: String(p.cover || "").length < 120000 ? p.cover || "" : "", birth: clean(p.birth, 12), city: clean(p.city, 40), bio: clean(p.bio, 300) });
+      if (String(p.avatar || "").length < 20000) S.contacts[env.from].avatar = p.avatar || "";
+      persist.contacts(); refreshUI();
+    } return;
+  }
+  if (p.k === "ginv") {
+    const g = p.g; if (!g || typeof g.id !== "string" || !g.key || !Array.isArray(g.members) || g.members.length > 100) return;
+    if (!g.members.some((m) => m.id === S.me.id)) return;
+    const members = [];
+    for (const mc of g.members) { const cc = mc.id === S.me.id ? { id: S.me.id } : await ensureContact(mc, { stranger: true }); if (cc) members.push(cardOf(mc.id === S.me.id ? S.me : cc)); }
+    const isNew = !S.groups[g.id];
+    S.groups[g.id] = { id: g.id, name: clean(g.name, 40) || "Grupo", creator: g.creator, key: isNew ? g.key : S.groups[g.id].key, members, ts: Date.now() };
+    ensureChat("g:" + g.id); if (isNew) sysMsg("g:" + g.id, fullName(c) + " te añadió al grupo");
+    persist.groups(); persist.chats(); retryParked(); refreshUI(); return;
+  }
+  if (p.k === "gleave") {
+    const g = S.groups[p.g]; if (!g) return;
+    g.members = g.members.filter((m) => m.id !== env.from); persist.groups(); sysMsg("g:" + p.g, fullName(c) + " salió del grupo"); refreshUI();
+  }
+}
+function retryParked() { const list = S.parked.splice(0); list.forEach((e) => enqueueEnv(e, "hub").then((ok) => { if (ok) hubSend({ t: "ack", ids: [e.id] }); })); }
+
+/* ---------- recibos de lectura ---------- */
+function sendReceipts(cid, ids, lvl) {
+  const bySender = {};
+  for (const id of ids) { const m = getMsgs(cid).find((x) => x.id === id); if (m && !m.mine) { (bySender[m.from] = bySender[m.from] || []).push(id); m.rs = Math.max(m.rs || 0, lvl === "r" ? 2 : 1); } }
+  persist.msgs(cid);
+  for (const uid in bySender) sendRaw(uid, { k: "rcpt", s: lvl, ids: bySender[uid], g: cid[0] === "g" ? chatKeyOf(cid) : undefined });
+}
+function markRead(cid) {
+  const ch = S.chats[cid]; if (ch && ch.unread) { ch.unread = 0; persist.chats(); }
+  const ids = getMsgs(cid).filter((m) => !m.mine && m.k !== "sys" && (m.rs || 0) < 2).map((m) => m.id);
+  if (ids.length) sendReceipts(cid, ids, "r"); updateTitle();
+}
+function notifyNew(cid, c) {
+  try { navigator.vibrate && navigator.vibrate(60); } catch (e) {}
+  updateTitle();
+  if (!(S.view === "chat" && S.param === cid)) toast("Mensaje de " + fullName(c));
+}
+function updateTitle() { const n = Object.values(S.chats).reduce((a, c) => a + (c.unread || 0), 0); document.title = (n ? "(" + n + ") " : "") + "Cuchicheo"; }
+
+/* ===== app de chat: pantallas ===== */
+const VIEWS = ["auth", "list", "chat", "search", "group", "profile"];
+function show(v) { VIEWS.forEach((x) => ($("v-" + x).hidden = x !== v)); S.view = v; }
+function render(v, p) {
+  S.param = p == null ? null : p; show(v);
+  ({ auth: renderAuth, list: renderList, chat: renderChat, search: renderSearch, group: renderGroup, profile: renderProfile })[v](p);
+}
+function go(v, p) { history.pushState({ v, p: p == null ? null : p }, ""); render(v, p); }
+function back() { if (history.state && history.state.v !== "list" && history.state.v !== "auth" && history.length > 1) history.back(); else render("list"); }
+window.addEventListener("popstate", (e) => { const st = e.state; if (!S.me) return render("auth"); if (!st) return render("list"); render(st.v, st.p); });
+let toastT = null;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3200); }
+function fatal(msg) { toast(msg); }
+function refreshUI() { updateTitle(); if (S.view === "list") { paintList(); paintStatus(); } else if (S.view === "chat") { paintMsgs(); refreshHeader(); } }
+function sheet(items) {
+  const close = () => ov.remove();
+  const ov = h("div", { class: "sheet", onclick: (e) => { if (e.target === ov) close(); } },
+    h("div", null, items.map((it) => h("button", { class: "row", style: it.danger ? "color:var(--danger)" : "", onclick: (e) => {
+      if (it.confirm && !e.currentTarget.dataset.sure) { e.currentTarget.dataset.sure = "1"; e.currentTarget.querySelector(".t").textContent = "¿Seguro? Toca otra vez"; return; }
+      close(); it.fn();
+    } }, h("div", { class: "mid" }, h("div", { class: "t" }, it.label))))));
+  document.body.append(ov);
+}
+function lightbox(src) { const l = h("div", { class: "lightbox", onclick: () => l.remove() }, h("img", { src, alt: "Foto" })); document.body.append(l); }
+function pickImage(cb) {
+  const i = h("input", { type: "file", accept: "image/*", style: "display:none" }); document.body.append(i);
+  i.onchange = () => { if (i.files[0]) cb(i.files[0]); i.remove(); }; i.click();
+}
+function avatarEl(e, cls) {
+  const el = h("div", { class: cls || "av" }), name = e.name || e.title || "?";
+  if (e.avatar) el.style.backgroundImage = 'url("' + e.avatar + '")';
+  else { el.style.background = colorOf(e.id || name); if (e.name || e.title) el.textContent = ((name[0] || "?") + (e.surname ? e.surname[0] : "")).toUpperCase(); else el.append(icon("user")); }
+  return el;
+}
+function chatEntity(cid) {
+  if (cid[0] === "u") { const c = S.contacts[chatKeyOf(cid)] || { id: chatKeyOf(cid), name: "Desconocido", surname: "" }; return { title: fullName(c), av: c }; }
+  const g = S.groups[chatKeyOf(cid)] || { id: chatKeyOf(cid), name: "Grupo" }; return { title: g.name, av: { id: g.id, name: g.name, surname: "" } };
+}
+
+/* ---------- registro ---------- */
+let probePeer = null;
+async function probeRoom(code) {
+  try {
+    for (let i = 0; i < 60 && typeof Peer === "undefined"; i++) await sleep(100);
+    if (typeof Peer === "undefined") return null;
+    if (!probePeer || probePeer.destroyed) probePeer = await new Promise((res, rej) => { const p = new Peer(); p.on("open", () => res(p)); p.on("error", (e) => rej(e)); setTimeout(() => rej(new Error("t")), 12000); });
+    const p = probePeer;
+    return await new Promise((res) => {
+      let done = false; const c = p.connect("cuch-h-" + code, { reliable: true });
+      const onErr = (e) => { if (e && e.type === "peer-unavailable") end(null); };
+      const end = (r) => { if (done) return; done = true; clearTimeout(t); try { p.off("error", onErr); } catch (e) {} try { c.close(); } catch (e) {} res(r); };
+      const t = setTimeout(() => end(null), 9000); p.on("error", onErr); c.on("data", (d) => { if (d && d.t === "info") end(d); }); c.on("error", () => end(null));
+    });
+  } catch (e) { probePeer = null; return null; }
+}
+function headerCard(P, edit, onChange) {
+  const cover = h("div", { class: "cover" }); if (P.cover) cover.style.backgroundImage = 'url("' + P.cover + '")';
+  const av = avatarEl(P, "av pavatar");
+  if (edit) {
+    cover.append(h("button", { type: "button", class: "pick", onclick: () => pickImage(async (f) => { try { const r = await resizeImage(f, 0, 0.6, { w: 640, h: 240 }); onChange("cover", r.dataUrl); cover.style.backgroundImage = 'url("' + r.dataUrl + '")'; } catch (e) { toast("No se pudo leer la imagen."); } }) }, "Cambiar portada"));
+    av.style.cursor = "pointer"; av.onclick = () => pickImage(async (f) => { try { const r = await resizeImage(f, 0, 0.7, { w: 96, h: 96 }); onChange("avatar", r.dataUrl); av.style.background = ""; av.textContent = ""; av.style.backgroundImage = 'url("' + r.dataUrl + '")'; } catch (e) { toast("No se pudo leer la imagen."); } });
+  }
+  return h("div", null, cover, av);
+}
+function renderAuth() {
+  const v = $("v-auth"); v.textContent = "";
+  const D = S.draft = S.draft || { avatar: "", cover: "", name: "", surname: "", birth: "", city: "", bio: "" };
+  const urlRoom = slug(new URLSearchParams(location.search).get("sala") || "");
+  const sala = h("span", { class: "sala", "data-s": "wait" }, h("i"), h("span", null, "Buscando…"));
+  const room = h("input", { class: "inp", type: "text", value: D.room || urlRoom || "cuchicheo", maxlength: 40, autocapitalize: "none", autocomplete: "off", spellcheck: "false", id: "a-room" });
+  const err = h("p", { class: "err", hidden: true });
+  const btn = h("button", { class: "btn", type: "button", disabled: true }, "Crear cuenta");
+  const inp = (id, label, key, attrs) => h("label", { class: "field", for: id }, label, h(attrs && attrs.tag === "textarea" ? "textarea" : "input", Object.assign({ id, type: "text", value: D[key], maxlength: 40, oninput: (e) => { D[key] = e.target.value; upd(); } }, attrs || {})));
+  const setSala = (s, t) => { sala.dataset.s = s; sala.lastChild.textContent = t; upd(); };
+  const upd = () => (btn.disabled = sala.dataset.s !== "on" || !clean(D.name) || !clean(D.surname));
+  let seq = 0;
+  const check = async () => { const code = slug(room.value); if (!code) return setSala("wait", "Escribe el código"); const s = ++seq; if (sala.dataset.s !== "on") setSala("wait", "Buscando…"); const info = await probeRoom(code); if (s !== seq || S.view !== "auth") return; setSala(info ? "on" : "off", info ? "Servidor abierto" : "Servidor no encontrado"); };
+  let deb = null; room.oninput = () => { D.room = room.value; setSala("wait", "Buscando…"); clearTimeout(deb); deb = setTimeout(check, 700); };
+  const poll = setInterval(() => { if (S.view !== "auth") clearInterval(poll); else check(); }, 15000);
+  btn.onclick = async () => {
+    btn.disabled = true; btn.textContent = "Creando cuenta…"; err.hidden = true;
+    try {
+      const idn = await genIdentity(), code = slug(room.value);
+      S.me = { id: idn.id, name: clean(D.name, 30), surname: clean(D.surname, 30), avatar: D.avatar, cover: D.cover, birth: clean(D.birth, 12), city: clean(D.city, 40), bio: clean(D.bio, 300), room: code, pubEnc: idn.pubEnc, pubSig: idn.pubSig, number: "", created: Date.now() };
+      S.keys = idn.keys; S.room = code; await KV.set("keys", idn.keys); await persist.me(); startNet();
+      for (let i = 0; i < 80 && !S.me.number; i++) await sleep(250);
+      if (!S.me.number) throw new Error("sin servidor");
+      history.replaceState({ v: "list" }, ""); S.draft = null; render("list");
+    } catch (e) {
+      try { S.peer && S.peer.destroy(); } catch (x) {} S.peer = null; S.hub = null; S.hubOk = false; S.hubBusy = false; clearTimeout(S.hubRetry);
+      S.me = null; S.keys = null; await KV.set("me", null); await KV.set("keys", null);
+      err.textContent = "No se pudo crear la cuenta. Revisa que el servidor esté abierto con ese código."; err.hidden = false; btn.textContent = "Crear cuenta"; upd(); check();
+    }
+  };
+  v.append(h("div", { class: "scroll" },
+    h("div", { class: "form" },
+      h("div", null, h("h1", { style: "margin:8px 0 4px;font-size:1.8rem" }, "Cuchicheo"), h("p", { class: "hint" }, "Crea tu cuenta. Tus datos y tus claves se quedan en este teléfono.")),
+      h("div", null, h("div", { style: "display:flex;justify-content:space-between;align-items:center;margin-bottom:6px" }, h("label", { class: "hint", for: "a-room" }, "Código del servidor"), sala), room),
+      headerCard(D, true, (k, val) => (D[k] = val)),
+      inp("a-name", "Nombre", "name", { autocomplete: "given-name", maxlength: 30 }), inp("a-surname", "Apellido", "surname", { autocomplete: "family-name", maxlength: 30 }),
+      h("details", null, h("summary", { class: "hint", style: "cursor:pointer;padding:6px 0" }, "Más datos (opcional)"),
+        h("div", { style: "display:grid;gap:12px;margin-top:10px" }, inp("a-birth", "Fecha de nacimiento", "birth", { type: "date", maxlength: 12 }), inp("a-city", "Ciudad", "city"), inp("a-bio", "Sobre mí", "bio", { tag: "textarea", maxlength: 300, rows: 3 }))),
+      err, btn, h("p", { class: "hint" }, "Se te asignará un número de teléfono falso para que te encuentren, además de tu nombre."))));
+  upd(); check();
+}
+
+/* ---------- lista de chats ---------- */
+function renderList() {
+  const v = $("v-list"); v.textContent = ""; v.style.position = "relative";
+  const status = h("div", { class: "status" }), list = h("div", { class: "scroll" });
+  v.append(h("div", { class: "bar" }, h("h1", null, "Cuchicheo"), h("button", { class: "ib", "aria-label": "Buscar", onclick: () => go("search") }, icon("search")), h("button", { class: "ib", "aria-label": "Mi perfil", onclick: () => go("profile", { t: "me" }) }, avatarEl(S.me, "av sm"))),
+    status, list, h("button", { class: "fab", "aria-label": "Nuevo", onclick: () => sheet([{ label: "Nuevo chat", fn: () => go("search") }, { label: "Nuevo grupo", fn: () => go("group", {}) }]) }, icon("pen")));
+  S.ui.list = list; S.ui.status = status; paintList(); paintStatus();
+}
+function paintStatus() {
+  const s = S.ui.status; if (!s) return;
+  const on = S.hubOk; s.className = "status " + (on ? "on" : "off"); s.textContent = "";
+  s.append(h("i"), on ? "Servidor conectado" : S.peerOpen ? "Sin servidor: solo chat directo entre teléfonos" : "Sin conexión");
+  if (on && S.vapid && pushOk() && Notification.permission === "default") s.append(h("button", { class: "ib", style: "margin-left:auto;width:auto;padding:0 10px;gap:6px;font-size:.8rem;display:inline-flex;align-items:center", onclick: () => syncPush(true) }, icon("bell"), "Activar avisos"));
+  else if (on && S.pushOn) s.append(h("span", { style: "margin-left:auto;display:inline-flex;gap:4px;align-items:center" }, icon("bell"), "Avisos activos"));
+}
+function paintList() {
+  const l = S.ui.list; if (!l) return; l.textContent = "";
+  const chats = Object.values(S.chats).filter((c) => c.last).sort((a, b) => b.ts - a.ts);
+  if (!chats.length) { l.append(h("div", { class: "empty" }, "Todavía no tienes chats.", h("br"), "Toca el lápiz para buscar a alguien por su nombre o su número.")); return; }
+  chats.forEach((c) => {
+    const e = chatEntity(c.id), ty = S.typing[c.id] && S.typing[c.id].until > Date.now();
+    l.append(h("button", { class: "row", onclick: () => go("chat", c.id) }, avatarEl(e.av, "av"),
+      h("div", { class: "mid" }, h("div", { class: "t" }, e.title), h("div", { class: "s", style: ty ? "color:var(--accent)" : "" }, !ty && c.last.ic ? ico(c.last.ic) : null, ty ? "escribiendo…" : c.last.text)),
+      h("div", { class: "r" }, h("span", null, fmtHM(c.last.ts)), c.unread ? h("span", { class: "badge" }, c.unread) : null)));
+  });
+}
+setInterval(() => { if (S.view === "list") paintList(); }, 30000);
+
+/* ---------- chat ---------- */
+function tickOf(m) {
+  if (m.st === "fail") return ["alert", "fail"];
+  const lv = Object.values(m.rc || {}), need = (m.to || []).length;
+  const min = need && lv.length >= need ? Math.min(...lv.map((x) => (x === "r" ? 2 : 1))) : 0;
+  if (min === 2) return ["check2", "read"]; if (min === 1) return ["check2", ""];
+  return m.st === "sent" ? ["check", ""] : ["clock", ""];
+}
+function saveFile(m) {
+  const url = URL.createObjectURL(new Blob([fromB64(m.data)], { type: m.mime || "application/octet-stream" }));
+  const a = h("a", { href: url, download: m.name || "archivo" }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+}
+function bubble(m, cid) {
+  if (m.k === "sys") return h("div", { class: "day" }, m.text);
+  const b = h("div", { class: "b " + (m.mine ? "me" : "them") });
+  if (!m.mine && cid[0] === "g") b.append(h("div", { class: "who", style: "color:" + colorOf(m.from) }, fullName(S.contacts[m.from])));
+  if (m.k === "img") {
+    const src = "data:" + (m.mime || "image/jpeg") + ";base64," + m.data;
+    b.append(h("img", { class: "pic", src, alt: "Foto", onclick: () => lightbox(src) })); if (m.text) b.append(h("div", null, m.text));
+  } else if (m.k === "file") {
+    b.append(h("div", { class: "file" }, ico("file"), h("div", { style: "min-width:0" }, h("div", { style: "font-weight:600;overflow-wrap:anywhere" }, m.name || "Archivo"), h("div", { class: "hint" }, fmtSize(m.size || 0) + " · ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); saveFile(m); } }, "Guardar")))));
+  } else b.append(document.createTextNode(m.text));
+  const t = m.mine ? tickOf(m) : null;
+  b.append(h("span", { class: "meta" }, fmtHM(m.ts), m.mine ? h("span", { class: "tick " + t[1] }, ico(t[0])) : null)); return b;
+}
+function paintMsgs(stick) {
+  const el = S.ui.msgs; if (!el || S.view !== "chat") return;
+  const near = el.scrollHeight - el.scrollTop - el.clientHeight < 140; el.textContent = ""; let last = "";
+  const list = getMsgs(S.param).slice(-300);
+  if (!list.length) el.append(h("div", { class: "day" }, "Escribe el primer mensaje. Todo va cifrado."));
+  list.forEach((m) => { const d = fmtDay(m.ts); if (d !== last) { el.append(h("div", { class: "day" }, d)); last = d; } el.append(bubble(m, S.param)); });
+  if (stick || near) el.scrollTop = el.scrollHeight;
+}
+function refreshHeader() {
+  const sub = S.ui.sub; if (!sub || S.view !== "chat") return; const cid = S.param, ty = S.typing[cid];
+  if (ty && ty.until > Date.now()) sub.textContent = cid[0] === "g" ? fullName(S.contacts[ty.who]) + " está escribiendo…" : "escribiendo…";
+  else sub.textContent = cid[0] === "u" ? ((S.contacts[chatKeyOf(cid)] || {}).number || "") : ((S.groups[chatKeyOf(cid)] || { members: [] }).members.length + " miembros");
+}
+async function attach(cid, file) {
+  try {
+    if (/^image\/(jpeg|png|webp)$/.test(file.type)) {
+      let q = 0.72, max = 1280, r;
+      for (let i = 0; i < 4; i++) { r = await resizeImage(file, max, q); if (r.dataUrl.length * 0.75 < 450000) break; q -= 0.1; max -= 220; }
+      await sendMessage(cid, { k: "img", mime: "image/jpeg", data: r.dataUrl.split(",")[1], w: r.w, h: r.h, text: "" });
+    } else {
+      if (file.size > 500 * 1024) { toast("Los archivos pueden pesar hasta 500 KB."); return; }
+      await sendMessage(cid, { k: "file", name: clean(file.name, 80), mime: file.type || "application/octet-stream", size: file.size, data: toB64(new Uint8Array(await file.arrayBuffer())) });
+    }
+    paintMsgs(true);
+  } catch (e) { toast("No se pudo enviar el archivo."); }
+}
+function renderChat(cid) {
+  const v = $("v-chat"); v.textContent = ""; ensureChat(cid);
+  const ent = chatEntity(cid), sub = h("div", { class: "hint", style: "font-size:.8rem;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" });
+  const msgs = h("div", { class: "msgs" });
+  const ta = h("textarea", { rows: 1, placeholder: "Mensaje", "aria-label": "Mensaje", id: "composer" });
+  const file = h("input", { type: "file", style: "display:none", onchange: () => { if (file.files[0]) attach(cid, file.files[0]); file.value = ""; } });
+  let lastTyping = 0;
+  const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; };
+  const doSend = async () => { const text = ta.value.trim(); if (!text) return; ta.value = ""; fit(); await sendMessage(cid, { k: "text", text: text.slice(0, 4000) }); paintMsgs(true); };
+  ta.oninput = () => { fit(); if (Date.now() - lastTyping > 3000 && ta.value) { lastTyping = Date.now(); sendEph(cid, { k: "typing" }); } };
+  ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer:coarse)").matches) { e.preventDefault(); doSend(); } };
+  v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")),
+    h("button", { style: "display:flex;gap:10px;align-items:center;flex:1;min-width:0;text-align:left", onclick: () => go("profile", cid[0] === "u" ? { t: "u", id: chatKeyOf(cid) } : { t: "g", id: chatKeyOf(cid) }) }, avatarEl(ent.av, "av sm"), h("div", { style: "min-width:0" }, h("div", { style: "font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, ent.title), sub)),
+    h("button", { class: "ib", "aria-label": "Más", onclick: () => sheet([{ label: cid[0] === "u" ? "Ver perfil" : "Info del grupo", fn: () => go("profile", cid[0] === "u" ? { t: "u", id: chatKeyOf(cid) } : { t: "g", id: chatKeyOf(cid) }) }, { label: "Borrar chat", danger: true, confirm: true, fn: () => { delete S.chats[cid]; msgsCache[cid] = []; persist.chats(); persist.msgs(cid); back(); } }]) }, icon("more"))),
+    msgs, h("div", { class: "composer" }, h("button", { class: "ib", "aria-label": "Adjuntar", onclick: () => file.click() }, icon("clip")), ta, file, h("button", { class: "ib send", "aria-label": "Enviar", onclick: doSend }, icon("send"))));
+  S.ui.msgs = msgs; S.ui.sub = sub; paintMsgs(true); refreshHeader(); markRead(cid);
+}
+
+/* ---------- buscar ---------- */
+function renderSearch() {
+  const v = $("v-search"); v.textContent = "";
+  const res = h("div", { class: "scroll" }), q = h("input", { type: "text", placeholder: "Nombre, apellido o número", "aria-label": "Buscar", style: "flex:1;min-width:0;border:0;outline:0;background:var(--panel);border-radius:20px;padding:10px 14px", autocomplete: "off" });
+  v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), q), res);
+  let seq = 0;
+  const row = (c, sub, fn) => h("button", { class: "row", onclick: fn }, avatarEl(c, "av"), h("div", { class: "mid" }, h("div", { class: "t" }, fullName(c)), h("div", { class: "s" }, sub)));
+  const open = async (card) => { const c = await ensureContact(card); if (!c) { toast("No se pudo abrir ese contacto."); return; } ensureChat("u:" + c.id); go("chat", "u:" + c.id); };
+  const paint = async () => {
+    const term = norm(q.value), s = ++seq; res.textContent = "";
+    const mine = Object.values(S.contacts).filter((c) => !term || norm(fullName(c) + " " + (c.number || "")).includes(term));
+    if (mine.length) { res.append(h("div", { class: "sec" }, "Contactos")); mine.forEach((c) => res.append(row(c, c.number || "", () => open(c)))); }
+    if (term.length >= 2) {
+      if (!S.hubOk) { res.append(h("div", { class: "empty" }, "Para buscar personas nuevas necesitas conexión con el servidor.")); return; }
+      const list = await hubReq({ t: "search", q: q.value }); if (s !== seq) return;
+      const fresh = (list || []).filter((c) => !S.contacts[c.id]);
+      if (fresh.length) { res.append(h("div", { class: "sec" }, "Personas")); fresh.forEach((c) => res.append(row(c, c.number, () => open(c)))); }
+      else if (!mine.length) res.append(h("div", { class: "empty" }, "No encontré a nadie con “" + q.value + "”."));
+    } else if (!mine.length) res.append(h("div", { class: "empty" }, "Escribe un nombre, un apellido o un número (+99 …) para buscar."));
+  };
+  let deb = null; q.oninput = () => { clearTimeout(deb); deb = setTimeout(paint, 300); }; paint(); q.focus();
+}
+
+/* ---------- grupos ---------- */
+function renderGroup(p) {
+  const v = $("v-group"); v.textContent = ""; const adding = p && p.add, sel = new Set();
+  const name = h("input", { type: "text", placeholder: "Nombre del grupo", maxlength: 40, style: "flex:1;min-width:0;border:0;outline:0;background:var(--panel);border-radius:20px;padding:10px 14px" });
+  const existing = adding ? S.groups[p.add].members.map((m) => m.id) : [];
+  const cands = Object.values(S.contacts).filter((c) => !existing.includes(c.id)).sort((a, b) => fullName(a).localeCompare(fullName(b)));
+  const btn = h("button", { class: "btn", style: "margin:12px 16px;width:auto", disabled: true }, adding ? "Añadir" : "Crear grupo");
+  const list = h("div", { class: "scroll" });
+  const upd = () => { btn.disabled = !sel.size || (!adding && !clean(name.value)); };
+  name.oninput = upd;
+  if (!cands.length) list.append(h("div", { class: "empty" }, "Primero busca y habla con alguien para tenerlo como contacto."));
+  cands.forEach((c) => { const chk = h("span", { class: "chk" }, ico("check")); list.append(h("button", { class: "row", onclick: () => { if (sel.has(c.id)) sel.delete(c.id); else sel.add(c.id); chk.classList.toggle("on", sel.has(c.id)); upd(); } }, avatarEl(c, "av"), h("div", { class: "mid" }, h("div", { class: "t" }, fullName(c)), h("div", { class: "s" }, c.number || "")), chk)); });
+  btn.onclick = async () => { btn.disabled = true; if (adding) { await addMembers(p.add, [...sel]); history.back(); } else { const gid = await createGroup(clean(name.value, 40), [...sel]); history.replaceState({ v: "chat", p: "g:" + gid }, ""); render("chat", "g:" + gid); } };
+  v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), adding ? h("h1", null, "Añadir miembros") : name), list, btn);
+  if (!adding) name.focus();
+}
+async function createGroup(name, ids) {
+  const gid = rid(), members = [cardOf(S.me), ...ids.map((i) => cardOf(S.contacts[i]))];
+  S.groups[gid] = { id: gid, name, creator: S.me.id, key: newGroupKeyB64(), members, ts: Date.now() };
+  ensureChat("g:" + gid); sysMsg("g:" + gid, "Creaste el grupo “" + name + "”"); persist.groups();
+  await inviteAll(gid, ids); return gid;
+}
+const groupPayload = (g) => ({ k: "ginv", g: { id: g.id, name: g.name, creator: g.creator, key: g.key, members: g.members } });
+async function inviteAll(gid, uids) { for (const uid of uids) await sendRaw(uid, groupPayload(S.groups[gid])); }
+async function addMembers(gid, ids) {
+  const g = S.groups[gid]; ids.forEach((i) => g.members.push(cardOf(S.contacts[i]))); persist.groups();
+  sysMsg("g:" + gid, "Añadiste a " + ids.map((i) => fullName(S.contacts[i])).join(", "));
+  await inviteAll(gid, g.members.map((m) => m.id).filter((i) => i !== S.me.id));
+}
+async function leaveGroup(gid) {
+  const g = S.groups[gid]; if (!g) return;
+  for (const m of g.members) if (m.id !== S.me.id) await sendRaw(m.id, { k: "gleave", g: gid });
+  delete S.groups[gid]; delete S.chats["g:" + gid]; msgsCache["g:" + gid] = []; persist.groups(); persist.chats(); persist.msgs("g:" + gid);
+}
+
+/* ---------- perfil ---------- */
+function infoRow(label, val) { return val ? h("div", { class: "kv" }, h("span", { class: "hint" }, label), h("b", null, val)) : null; }
+function renderProfile(p) {
+  const v = $("v-profile"); v.textContent = ""; p = p || { t: "me" };
+  const bar = (t) => h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), h("h1", null, t));
+  if (p.t === "u") {
+    const c = S.contacts[p.id]; if (!c) return back();
+    v.append(bar("Perfil"), h("div", { class: "scroll" }, headerCard(c, false), h("div", { class: "form" }, h("div", null, h("h2", { style: "margin:0" }, fullName(c)), h("div", { class: "hint" }, c.number || "")),
+      h("div", { class: "panel" }, infoRow("Ciudad", c.city), infoRow("Nacimiento", c.birth), c.bio ? h("div", null, c.bio) : null, !c.city && !c.birth && !c.bio ? h("span", { class: "hint" }, "No ha compartido más datos.") : null),
+      h("button", { class: "btn", onclick: () => { ensureChat("u:" + c.id); go("chat", "u:" + c.id); } }, "Enviar mensaje"))));
+    return;
+  }
+  if (p.t === "g") {
+    const g = S.groups[p.id]; if (!g) return back();
+    const me = g.creator === S.me.id;
+    v.append(bar("Grupo"), h("div", { class: "scroll" }, h("div", { class: "form" }, h("div", { style: "display:flex;gap:14px;align-items:center" }, avatarEl({ id: g.id, name: g.name }, "av"), h("div", null, h("h2", { style: "margin:0" }, g.name), h("div", { class: "hint" }, g.members.length + " miembros"))),
+      h("div", { class: "panel", style: "padding:4px 0" }, g.members.map((m) => h("div", { class: "row", style: "cursor:default" }, avatarEl(m, "av sm"), h("div", { class: "mid" }, h("div", { class: "t" }, m.id === S.me.id ? "Tú" : fullName(S.contacts[m.id] || m)), h("div", { class: "s" }, m.id === g.creator ? "Creador" : m.number || ""))))),
+      me ? h("button", { class: "btn ghost", onclick: () => go("group", { add: g.id }) }, "Añadir miembros") : null,
+      h("button", { class: "btn danger", onclick: (e) => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Toca otra vez para salir"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Salir del grupo"; }, 3000); return; } leaveGroup(g.id).then(() => render("list")); } }, "Salir del grupo"))));
+    return;
+  }
+  /* mi perfil */
+  const D = Object.assign({}, S.me), m = S.me;
+  const f = (id, label, key, attrs) => h("label", { class: "field", for: id }, label, h(attrs && attrs.tag === "textarea" ? "textarea" : "input", Object.assign({ id, type: "text", value: D[key] || "", maxlength: 40, oninput: (e) => (D[key] = e.target.value) }, attrs || {})));
+  const save = h("button", { class: "btn" }, "Guardar cambios");
+  save.onclick = () => {
+    if (!clean(D.name) || !clean(D.surname)) { toast("Nombre y apellido no pueden quedar vacíos."); return; }
+    Object.assign(S.me, { name: clean(D.name, 30), surname: clean(D.surname, 30), avatar: D.avatar || "", cover: D.cover || "", birth: clean(D.birth, 12), city: clean(D.city, 40), bio: clean(D.bio, 300) });
+    persist.me(); hubSend({ t: "upd", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar });
+    Object.values(S.contacts).forEach((c) => { if (c.sharedProf) sendRaw(c.id, profilePayload()); }); toast("Perfil guardado");
+  };
+  v.append(bar("Mi perfil"), h("div", { class: "scroll" }, headerCard(D, true, (k, val) => (D[k] = val)), h("div", { class: "form" },
+    h("div", { class: "panel" }, h("div", { class: "kv" }, h("span", { class: "hint" }, "Tu número"), h("b", { class: "mono" }, m.number || "—")), h("div", { class: "kv" }, h("span", { class: "hint" }, "Servidor"), h("b", null, S.hubOk ? "conectado (" + m.room + ")" : "sin conexión (" + m.room + ")")), h("p", { class: "hint", style: "margin:0" }, "Con tu número o tu nombre te encuentran en el buscador.")),
+    f("p-name", "Nombre", "name", { maxlength: 30 }), f("p-surname", "Apellido", "surname", { maxlength: 30 }), f("p-birth", "Fecha de nacimiento", "birth", { type: "date", maxlength: 12 }), f("p-city", "Ciudad", "city"), f("p-bio", "Sobre mí", "bio", { tag: "textarea", rows: 3, maxlength: 300 }), save,
+    h("button", { class: "btn danger", onclick: (e) => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Toca otra vez: se borra todo de este teléfono"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Cerrar sesión y borrar datos"; }, 3500); return; } resetAll(); } }, "Cerrar sesión y borrar datos"),
+    h("p", { class: "hint" }, "Tus claves viven solo en este teléfono. Si las borras, pierdes tu cuenta y tus mensajes."))));
+}
+async function resetAll() {
+  for (const cid of Object.keys(S.chats)) await KV.set("m:" + cid, null);
+  for (const k of ["me", "keys", "contacts", "chats", "groups", "outbox"]) await KV.set(k, null);
+  location.href = location.pathname;
+}
+
+/* ---------- inicio ---------- */
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.me) { if (S.view === "chat") markRead(S.param); connectHub(); flush(); } });
+window.addEventListener("online", () => { if (S.me) { startNet(); connectHub(); flush(); } });
+(async function boot() {
+  await KV.open("cuchicheo");
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  S.me = await KV.get("me"); S.keys = await KV.get("keys");
+  if (S.me && !S.keys) { await resetAll(); return; }
+  if (S.me) {
+    S.contacts = (await KV.get("contacts")) || {}; S.chats = (await KV.get("chats")) || {}; S.groups = (await KV.get("groups")) || {}; S.outbox = (await KV.get("outbox")) || {};
+    if (!Array.isArray(S.outbox)) S.outbox = [];
+    for (const cid of Object.keys(S.chats)) msgsCache[cid] = (await KV.get("m:" + cid)) || [];
+    S.room = S.me.room; history.replaceState({ v: "list" }, ""); render("list"); startNet(); updateTitle();
+  } else { history.replaceState({ v: "auth" }, ""); render("auth"); }
+})();
+</script>
+</body></html>
