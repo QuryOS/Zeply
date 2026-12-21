@@ -1,19 +1,26 @@
 /* ===== app de chat: pantallas ===== */
 const VIEWS = ["auth", "list", "chat", "search", "group", "profile"];
-function show(v) { VIEWS.forEach((x) => ($("v-" + x).hidden = x !== v)); S.view = v; }
-function render(v, p) {
-  S.param = p == null ? null : p; show(v);
+function show(v, dir) {
+  const prev = S.view;
+  VIEWS.forEach((x) => {
+    const el = $("v-" + x), was = !el.hidden; el.hidden = x !== v;
+    if (x === v && !was && prev) { el.classList.remove("in-fwd", "in-back"); void el.offsetWidth; el.classList.add(dir === "back" ? "in-back" : "in-fwd"); }
+  });
+  S.view = v;
+}
+function render(v, p, dir) {
+  S.param = p == null ? null : p; show(v, dir);
   ({ auth: renderAuth, list: renderList, chat: renderChat, search: renderSearch, group: renderGroup, profile: renderProfile })[v](p);
 }
-function go(v, p) { history.pushState({ v, p: p == null ? null : p }, ""); render(v, p); }
-function back() { if (history.state && history.state.v !== "list" && history.state.v !== "auth" && history.length > 1) history.back(); else render("list"); }
-window.addEventListener("popstate", (e) => { const st = e.state; if (!S.me) return render("auth"); if (!st) return render("list"); render(st.v, st.p); });
+function go(v, p) { history.pushState({ v, p: p == null ? null : p }, ""); render(v, p, "fwd"); }
+function back() { if (history.state && history.state.v !== "list" && history.state.v !== "auth" && history.length > 1) history.back(); else render("list", null, "back"); }
+window.addEventListener("popstate", (e) => { const st = e.state; if (!S.me) return render("auth"); if (!st) return render("list", null, "back"); render(st.v, st.p, "back"); });
 let toastT = null;
-function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3200); }
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = true; void t.offsetWidth; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3200); }
 function fatal(msg) { toast(msg); }
 function refreshUI() { updateTitle(); if (S.view === "list") { paintList(); paintStatus(); } else if (S.view === "chat") { paintMsgs(); refreshHeader(); } }
 function sheet(items) {
-  const close = () => ov.remove();
+  const close = () => { ov.classList.add("out"); setTimeout(() => ov.remove(), 180); };
   const ov = h("div", { class: "sheet", onclick: (e) => { if (e.target === ov) close(); } },
     h("div", null, items.map((it) => h("button", { class: "row", style: it.danger ? "color:var(--danger)" : "", onclick: (e) => {
       if (it.confirm && !e.currentTarget.dataset.sure) { e.currentTarget.dataset.sure = "1"; e.currentTarget.querySelector(".t").textContent = "¿Seguro? Toca otra vez"; return; }
@@ -113,6 +120,7 @@ function renderList() {
   v.append(h("div", { class: "bar" }, h("h1", null, "Cuchicheo"), h("button", { class: "ib", "aria-label": "Buscar", onclick: () => go("search") }, icon("search")), h("button", { class: "ib", "aria-label": "Mi perfil", onclick: () => go("profile", { t: "me" }) }, avatarEl(S.me, "av sm"))),
     status, list, h("button", { class: "fab", "aria-label": "Nuevo", onclick: () => sheet([{ label: "Nuevo chat", fn: () => go("search") }, { label: "Nuevo grupo", fn: () => go("group", {}) }]) }, icon("pen")));
   S.ui.list = list; S.ui.status = status; paintList(); paintStatus();
+  list.classList.add("enter"); setTimeout(() => list.classList.remove("enter"), 900);
 }
 function paintStatus() {
   const s = S.ui.status; if (!s) return;
@@ -128,7 +136,7 @@ function paintList() {
   chats.forEach((c) => {
     const e = chatEntity(c.id), ty = S.typing[c.id] && S.typing[c.id].until > Date.now();
     l.append(h("button", { class: "row", onclick: () => go("chat", c.id) }, avatarEl(e.av, "av"),
-      h("div", { class: "mid" }, h("div", { class: "t" }, e.title), h("div", { class: "s", style: ty ? "color:var(--accent)" : "" }, !ty && c.last.ic ? ico(c.last.ic) : null, ty ? "escribiendo…" : c.last.text)),
+      h("div", { class: "mid" }, h("div", { class: "t" }, e.title), h("div", { class: "s", style: ty ? "color:var(--accent)" : "" }, !ty && c.last.ic ? ico(c.last.ic) : null, ty ? h("span", { class: "typing" }, "escribiendo", h("i"), h("i"), h("i")) : c.last.text)),
       h("div", { class: "r" }, h("span", null, fmtHM(c.last.ts)), c.unread ? h("span", { class: "badge" }, c.unread) : null)));
   });
 }
@@ -164,12 +172,17 @@ function paintMsgs(stick) {
   const near = el.scrollHeight - el.scrollTop - el.clientHeight < 140; el.textContent = ""; let last = "";
   const list = getMsgs(S.param).slice(-300);
   if (!list.length) el.append(h("div", { class: "day" }, "Escribe el primer mensaje. Todo va cifrado."));
-  list.forEach((m) => { const d = fmtDay(m.ts); if (d !== last) { el.append(h("div", { class: "day" }, d)); last = d; } el.append(bubble(m, S.param)); });
-  if (stick || near) el.scrollTop = el.scrollHeight;
+  S.seen = S.seen || {}; const first = !S.seen[S.param], seen = (S.seen[S.param] = S.seen[S.param] || new Set()); let fresh = 0;
+  list.forEach((m) => {
+    const d = fmtDay(m.ts); if (d !== last) { el.append(h("div", { class: "day" }, d)); last = d; }
+    const bb = bubble(m, S.param); if (!first && !seen.has(m.id)) { bb.classList.add("pop"); fresh++; } seen.add(m.id); el.append(bb);
+  });
+  if (stick) el.scrollTop = el.scrollHeight; else if (near) el.scrollTo({ top: el.scrollHeight, behavior: fresh ? "smooth" : "auto" });
 }
 function refreshHeader() {
   const sub = S.ui.sub; if (!sub || S.view !== "chat") return; const cid = S.param, ty = S.typing[cid];
-  if (ty && ty.until > Date.now()) sub.textContent = cid[0] === "g" ? fullName(S.contacts[ty.who]) + " está escribiendo…" : "escribiendo…";
+  sub.textContent = "";
+  if (ty && ty.until > Date.now()) sub.append(h("span", { class: "typing" }, (cid[0] === "g" ? fullName(S.contacts[ty.who]) + " está escribiendo" : "escribiendo"), h("i"), h("i"), h("i")));
   else sub.textContent = cid[0] === "u" ? ((S.contacts[chatKeyOf(cid)] || {}).number || "") : ((S.groups[chatKeyOf(cid)] || { members: [] }).members.length + " miembros");
 }
 async function attach(cid, file) {
@@ -200,7 +213,7 @@ function renderChat(cid) {
     h("button", { style: "display:flex;gap:10px;align-items:center;flex:1;min-width:0;text-align:left", onclick: () => go("profile", cid[0] === "u" ? { t: "u", id: chatKeyOf(cid) } : { t: "g", id: chatKeyOf(cid) }) }, avatarEl(ent.av, "av sm"), h("div", { style: "min-width:0" }, h("div", { style: "font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, ent.title), sub)),
     h("button", { class: "ib", "aria-label": "Más", onclick: () => sheet([{ label: cid[0] === "u" ? "Ver perfil" : "Info del grupo", fn: () => go("profile", cid[0] === "u" ? { t: "u", id: chatKeyOf(cid) } : { t: "g", id: chatKeyOf(cid) }) }, { label: "Borrar chat", danger: true, confirm: true, fn: () => { delete S.chats[cid]; msgsCache[cid] = []; persist.chats(); persist.msgs(cid); back(); } }]) }, icon("more"))),
     msgs, h("div", { class: "composer" }, h("button", { class: "ib", "aria-label": "Adjuntar", onclick: () => file.click() }, icon("clip")), ta, file, h("button", { class: "ib send", "aria-label": "Enviar", onclick: doSend }, icon("send"))));
-  S.ui.msgs = msgs; S.ui.sub = sub; paintMsgs(true); refreshHeader(); markRead(cid);
+  S.ui.msgs = msgs; S.ui.sub = sub; if (S.seen) delete S.seen[cid]; paintMsgs(true); refreshHeader(); markRead(cid);
 }
 
 /* ---------- buscar ---------- */
