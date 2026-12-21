@@ -14,3 +14,14 @@
 .unit.flash .act { fill: #f5a623; }
 .unit.idle { opacity: .55; }
 @media (prefers-reduced-motion: reduce) { .act { transition: none; } }
+
+#lock { position: fixed; inset: 0; z-index: 100; background: #000; color: #8a96a3; display: grid; place-items: center; touch-action: none; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
+.lock-in { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 24px; }
+.lock-ic { position: relative; width: 80px; height: 80px; border-radius: 50%; border: 0; background: #0d1114; color: #8a96a3; display: grid; place-items: center; touch-action: none; }
+.lock-ic .ico svg { width: 30px; height: 30px; }
+.lock-ic .ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke: var(--accent); stroke-width: 3; stroke-dasharray: 226; stroke-dashoffset: 226; }
+.lock-ic.hold .ring { stroke-dashoffset: 0; transition: stroke-dashoffset 2s linear; }
+#lock p { margin: 0; } #lock-t { font-weight: 700; color: #aab4be; } #lock-s { font-size: .85rem; }
+.lock-h { font-size: .75rem; opacity: .6; max-width: 240px; }
+#lock[data-s="on"] #lock-s::before, #lock[data-s="off"] #lock-s::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--ok); }
+#lock[data-s="off"] #lock-s::before { background: var(--danger); }

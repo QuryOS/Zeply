@@ -13,6 +13,14 @@
 <link rel="stylesheet" href="css/servidor.css">
 </head>
 <body>
+<div id="lock" hidden>
+  <div class="lock-in">
+    <button id="lock-btn" class="lock-ic" aria-label="Mantén presionado para desbloquear"><svg class="ring" viewBox="0 0 80 80"><circle cx="40" cy="40" r="36"/></svg><span id="lock-ico"></span></button>
+    <p id="lock-t">Pantalla bloqueada</p>
+    <p id="lock-s"></p>
+    <p class="lock-h">Mantén presionado el candado 2 segundos para desbloquear</p>
+  </div>
+</div>
 <div class="view" id="app" style="overflow-y:auto">
   <div class="bar"><h1>Servidor Cuchicheo</h1></div>
   <div class="form">
@@ -72,6 +80,9 @@
       <div id="users" style="display:grid;gap:4px"></div>
       <p class="hint" id="users-empty">Todavía no se registra nadie.</p>
     </div>
+
+    <button class="btn ghost" id="lock-on">Bloquear pantalla</button>
+    <p class="hint">Pone la pantalla en negro y ignora los toques para que no se mueva nada sin querer. El servidor sigue funcionando.</p>
 
     <button class="btn danger" id="wipe">Borrar todo (usuarios y mensajes)</button>
     <p class="err" id="err" hidden></p>

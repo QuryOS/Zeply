@@ -47,6 +47,20 @@ function showShare() {
   const url = new URL("index.html", location.href).href;
   $("link").textContent = url; $("qr").textContent = ""; $("qr").appendChild(qrCanvas(url, 220)); $("share").hidden = false;
 }
+/* ---------- bloqueo de pantalla (ignora toques; se desbloquea manteniendo el candado) ---------- */
+let lockT = null, lockSt = null;
+function lockInfo() { const n = Object.keys(online).length; $("lock-s").textContent = (isOpen ? "Servidor activo" : "Servidor sin conexión") + " · " + n + " conectados"; $("lock").dataset.s = isOpen ? "on" : "off"; }
+async function lockOn() {
+  $("lock-ico").textContent = ""; $("lock-ico").append(ico("lock")); $("lock").hidden = false; lockInfo();
+  clearInterval(lockSt); lockSt = setInterval(lockInfo, 2000);
+  keepAwake(); try { if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); } catch (e) {}
+}
+function lockOff() { clearInterval(lockSt); $("lock").hidden = true; $("lock-btn").classList.remove("hold"); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
+$("lock-on").onclick = lockOn;
+const lb = $("lock-btn");
+lb.addEventListener("pointerdown", (e) => { e.preventDefault(); lb.classList.add("hold"); clearTimeout(lockT); lockT = setTimeout(lockOff, 2000); });
+["pointerup", "pointerleave", "pointercancel"].forEach((ev) => lb.addEventListener(ev, () => { lb.classList.remove("hold"); clearTimeout(lockT); }));
+$("lock").addEventListener("contextmenu", (e) => e.preventDefault());
 $("open").onclick = openServer; $("close").onclick = closeServer;
 $("copy").onclick = async () => { try { await navigator.clipboard.writeText($("link").textContent); $("copy").textContent = "Copiado"; setTimeout(() => ($("copy").textContent = "Copiar enlace"), 1500); } catch (e) {} };
 
