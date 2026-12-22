@@ -117,23 +117,69 @@ function endCall(why, silentRemote, fromRemote) {
   else status = why === "decline" ? "declined" : why === "busy" ? "busy" : why === "failed" ? "failed" : "noanswer";
   callLog(c.uid, { id: c.id, video: c.video, mine: c.dir === "out", status, dur });
   callSetStatus(status === "ok" ? "Llamada finalizada" : callText({ status, mine: c.dir === "out", video: c.video }));
+  const wasMin = c.min; callBarOff(); try { c.aud && c.aud.remove(); } catch (e) {} try { c.acx && c.acx.close(); } catch (e) {}
   CALL = null;
+  if (wasMin) toast(status === "ok" ? "Llamada finalizada" : callText({ status, mine: c.dir === "out", video: c.video }));
   setTimeout(() => { if (S.ov && S.ov.el === c.el) closeOverlay(); }, status === "ok" ? 500 : 1200);
 }
 
+/* ---------- minimizar: barra flotante para volver a la llamada ---------- */
+function callBar() {
+  const c = CALL; if (!c || !c.min) return; callBarOff();
+  const incoming = c.dir === "in" && c.state === "ringing";
+  const bar = c.bar = h("button", { class: "call-bar" + (incoming ? " ring" : ""), type: "button" }, ico(c.video ? "video" : "phone"), h("span", { class: "cb-t" }, incoming ? "Llamada entrante de " + fullName(S.contacts[c.uid]) : "Llamada con " + fullName(S.contacts[c.uid])), h("span", { class: "cb-s" }, ""), h("span", { class: "cb-r" }, incoming ? "Contestar" : "Volver"));
+  bar.onclick = callRestore; document.body.append(bar); callSetStatus(c.t0 ? Voice.fmt((Date.now() - c.t0) / 1000) : incoming ? "" : "Llamando…");
+}
+function callBarOff() { const c = CALL; document.querySelectorAll(".call-bar").forEach((b) => b.remove()); if (c) c.bar = null; }
+function callRestore() { const c = CALL; if (!c || !c.min) return; c.min = false; callBarOff(); openOverlay(c.el, c.onClose); callRender(); }
+
 /* ---------- pantalla ---------- */
-function callSetStatus(t) { const c = CALL; const el = c && c.el && c.el.querySelector(".c-st"); if (el) el.textContent = t; else { const e2 = document.querySelector(".call .c-st"); if (e2) e2.textContent = t; } }
+function callSetStatus(t) { const el = document.querySelector(".call .c-st"); if (el) el.textContent = t; const b = document.querySelector(".call-bar .cb-s"); if (b) b.textContent = t ? "· " + t : ""; }
 function callAttach() {
   const c = CALL; if (!c || !c.el) return;
   const rv = c.el.querySelector(".c-rv"), lv = c.el.querySelector(".c-lv");
-  if (rv && c.remote && rv.srcObject !== c.remote) { rv.srcObject = c.remote; rv.play().catch(() => {}); }
+  if (rv) rv.muted = true;
+  if (c.remote && rv && rv.srcObject !== c.remote) { rv.srcObject = c.remote; rv.play().catch(() => {}); }
+  if (c.remote && !c.aud) { c.aud = h("audio", { autoplay: true, playsinline: true, style: "display:none" }); c.aud.srcObject = c.remote; document.body.append(c.aud); c.aud.play().catch(() => {}); if (c.spk === undefined) callRoute(!!c.video); }
   if (lv && c.local && lv.srcObject !== c.local) { lv.srcObject = c.local; lv.play().catch(() => {}); }
+}
+/* altavoz: encendido reproduce por Web Audio (salida multimedia, normalmente el altavoz); apagado usa la salida normal de llamada */
+function callRoute(on) {
+  const c = CALL; if (!c) return; c.spk = on;
+  try {
+    if (c.aud) c.aud.muted = on;
+    if (on && c.remote) {
+      if (!c.acx) { c.acx = new (window.AudioContext || window.webkitAudioContext)(); c.asrc = c.acx.createMediaStreamSource(c.remote); c.asrc.connect(c.acx.destination); }
+      c.acx.resume && c.acx.resume();
+    } else if (c.acx) { try { c.asrc.disconnect(); } catch (e) {} c.asrc = null; c.acx.close(); c.acx = null; }
+  } catch (e) {}
+  const b = c.el && c.el.querySelector(".c-spk"); if (b) b.classList.toggle("on", !!on);
 }
 function callUI() {
   const c = CALL, ct = S.contacts[c.uid];
   const el = c.el = h("div", { class: "call" + (c.video ? " vid" : ""), "data-s": c.state });
-  openOverlay(el, () => { if (CALL && CALL.el === el) { CALL.el = null; endCall(CALL.dir === "in" && CALL.state === "ringing" ? "decline" : "end"); } });
+  c.onClose = () => { if (CALL && CALL.el === el && !CALL.ended) { CALL.min = true; callBar(); } };
+  openOverlay(el, c.onClose);
   callRender();
+}
+async function callFlip(lv) {
+  const c = CALL; if (!c || !c.local || c.flipping) return; c.flipping = true;
+  const cur = c.face || "user", next = cur === "environment" ? "user" : "environment", old = c.local.getVideoTracks()[0];
+  const vc = (f) => ({ video: { facingMode: f, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } } });
+  try {
+    if (old) old.stop();   // en Android la camara tiene que liberarse antes de abrir la otra
+    let ns = null;
+    for (const f of [{ exact: next }, { ideal: next }]) { try { ns = await navigator.mediaDevices.getUserMedia(vc(f)); break; } catch (e) {} }
+    if (!ns) {  // por si el telefono no deja elegir: se prueba la otra camara por lista
+      try { const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput"); const curId = old && old.getSettings && old.getSettings().deviceId; const other = devs.find((d) => d.deviceId && d.deviceId !== curId); if (other) ns = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: other.deviceId } } }); } catch (e) {}
+    }
+    if (!ns) { try { ns = await navigator.mediaDevices.getUserMedia(vc(cur)); } catch (e) {} toast("Este teléfono no permite cambiar de cámara."); if (!ns) { c.flipping = false; return; } } else c.face = next;
+    const nt = ns.getVideoTracks()[0], snd = c.mc && c.mc.peerConnection && c.mc.peerConnection.getSenders().find((x) => x.track && x.track.kind === "video" || (x.track === null && x.dtmf === undefined));
+    if (snd) await snd.replaceTrack(nt);
+    if (old) c.local.removeTrack(old); c.local.addTrack(nt); nt.enabled = !(lv && lv.style.opacity === "0.2");
+    if (lv) { lv.srcObject = c.local; lv.play().catch(() => {}); lv.style.transform = c.face === "user" ? "scaleX(-1)" : "none"; }
+  } catch (e) { toast("No se pudo girar la cámara."); }
+  c.flipping = false;
 }
 function callRender() {
   const c = CALL; if (!c || !c.el) return; const ct = S.contacts[c.uid], el = c.el;
@@ -144,12 +190,14 @@ function callRender() {
   const btn = (cls, label, ic, fn) => { const b = h("button", { class: "c-b " + cls, "aria-label": label, type: "button" }, ico(ic)); b.addEventListener("pointerup", (e) => { e.preventDefault(); fn(b); }); b.addEventListener("click", (e) => e.preventDefault()); return b; };
   el.append(rv, h("div", { class: "c-bg" }), h("div", { class: "c-center" }, h("div", { class: "c-ring" }, avatarEl(ct, "av c-av")), h("div", { class: "c-name" }, fullName(ct)), h("div", { class: "c-st" }, incoming ? (c.video ? "Videollamada entrante" : "Llamada entrante") : c.state === "live" ? Voice.fmt((Date.now() - c.t0) / 1000) : c.state === "connecting" ? "Conectando…" : "Llamando…")));
   if (c.video) el.append(lv);
+  el.append(h("button", { class: "c-min", type: "button", "aria-label": "Minimizar", onclick: () => closeOverlay() }, ico("down")));
   const row = h("div", { class: "c-row" });
   if (incoming) row.append(btn("hang", "Rechazar", "phone", () => endCall("decline")), btn("ok", "Contestar", c.video ? "video" : "phone", () => callAccept()));
   else {
     row.append(btn("tg", "Silenciar", "mic", (b) => { const on = c.local && c.local.getAudioTracks().some((t) => t.enabled); c.local && c.local.getAudioTracks().forEach((t) => (t.enabled = !on)); b.classList.toggle("off", on); b.replaceChildren(ico(on ? "micoff" : "mic")); }));
+    const spk = btn("tg c-spk" + (c.spk ? " on" : ""), "Altavoz", "speaker", (b) => callRoute(!c.spk)); row.append(spk);
     if (c.video) row.append(btn("tg", "Apagar cámara", "video", (b) => { const on = c.local && c.local.getVideoTracks().some((t) => t.enabled); c.local && c.local.getVideoTracks().forEach((t) => (t.enabled = !on)); b.classList.toggle("off", on); b.replaceChildren(ico(on ? "videooff" : "video")); lv.style.opacity = on ? 0.2 : 1; }),
-      btn("tg", "Girar cámara", "flip", async () => { try { c.face = c.face === "environment" ? "user" : "environment"; const ns = await callMedia(true, c.face), nt = ns.getVideoTracks()[0]; const snd = c.mc && c.mc.peerConnection && c.mc.peerConnection.getSenders().find((s) => s.track && s.track.kind === "video"); if (snd) await snd.replaceTrack(nt); c.local.getVideoTracks().forEach((t) => { t.stop(); c.local.removeTrack(t); }); c.local.addTrack(nt); lv.srcObject = c.local; lv.style.transform = c.face === "user" ? "scaleX(-1)" : "none"; ns.getAudioTracks().forEach((t) => t.stop()); } catch (e) { toast("No se pudo girar la cámara."); } }));
+      btn("tg", "Girar cámara", "flip", () => callFlip(lv)));
     row.append(btn("hang", "Colgar", "phone", () => endCall(c.state === "live" ? "end" : "cancel")));
   }
   el.append(row); callAttach();
