@@ -208,55 +208,21 @@ function renderChat(cid) {
   const file = h("input", { type: "file", style: "display:none", onchange: () => { if (file.files[0]) attach(cid, file.files[0]); file.value = ""; } });
   let lastTyping = 0;
   const sendBtn = h("button", { class: "ib send", "aria-label": "Enviar", onclick: () => doSend(), hidden: true }, icon("send"));
-  const micBtn = h("button", { class: "ib micb", "aria-label": "Mantén presionado para grabar un mensaje de voz" }, icon("mic"));
+  const micBtn = h("button", { class: "ib micb", "aria-label": "Grabar mensaje de voz", onclick: () => startVoice() }, icon("mic"));
   const recDot = h("i", { class: "recdot" }), recTime = h("span", { class: "rectime" }, "0:00"), recWave = h("div", { class: "recwave" });
-  const recHint = h("span", { class: "rechint" }, icon("back"), "Desliza para cancelar");
-  const lockHint = h("div", { class: "lockhint" }, ico("lock"), h("i", { class: "chev" }));
-  const recTrash = h("button", { class: "ib", "aria-label": "Descartar grabación", type: "button" }, icon("trash")), recSend = h("button", { class: "ib send", "aria-label": "Enviar mensaje de voz", type: "button" }, icon("send"));
-  const recbar = h("div", { class: "recbar" }, recTrash, recDot, recTime, recHint, recWave, recSend);
-  const composer = h("div", { class: "composer" }, h("button", { class: "ib", "aria-label": "Adjuntar", onclick: () => file.click() }, icon("clip")), ta, file, sendBtn, micBtn, recbar, lockHint);
-  /* Voz estilo WhatsApp: mantén presionado y suelta para enviar; desliza a la izquierda para cancelar; desliza arriba para fijar la grabación */
-  let vs = null;
-  const endRec = () => { composer.classList.remove("recording", "locked", "cancel"); recWave.textContent = ""; micBtn.style.transform = ""; vs = null; };
-  const finishRec = async (s) => {
-    if (s.over) return; s.over = true;
-    try {
-      const r = await s.rec.stop(); endRec(); if (!r) { toast("No se pudo grabar el audio."); return; }
-      if (r.dur < 1) { toast("Mensaje muy corto."); return; }
-      await sendMessage(cid, { k: "voice", mime: r.mime, data: r.data, dur: r.dur, wave: r.wave }); paintMsgs(true);
-    } catch (e) { endRec(); toast("No se pudo enviar el audio."); }
-  };
-  const cancelRec = (s) => { if (s.over) return; s.over = true; try { s.rec.cancel(); } catch (e) {} endRec(); };
-  micBtn.addEventListener("contextmenu", (e) => e.preventDefault());
-  micBtn.addEventListener("pointerdown", async (e) => {
-    e.preventDefault(); if (vs) return;
-    try { micBtn.setPointerCapture(e.pointerId); } catch (x) {}
-    const s = vs = { sx: e.clientX, sy: e.clientY, down: true, locked: false, over: false, rec: null, t0: Date.now() };
-    let rec; try { rec = await Voice.record(); } catch (err) { vs = null; toast(err && err.name === "NotAllowedError" ? "Permite el micrófono para grabar." : "Este teléfono no puede grabar audio."); return; }
-    s.rec = rec;
-    if (!s.down) { rec.cancel(); vs = null; toast("Listo. Mantén presionado el micrófono para grabar."); return; }
+  const recTrash = h("button", { class: "ib", "aria-label": "Descartar grabación" }, icon("trash")), recSend = h("button", { class: "ib send", "aria-label": "Enviar mensaje de voz" }, icon("send"));
+  const recbar = h("div", { class: "recbar" }, recTrash, recDot, recTime, recWave, recSend);
+  const composer = h("div", { class: "composer" }, h("button", { class: "ib", "aria-label": "Adjuntar", onclick: () => file.click() }, icon("clip")), ta, file, sendBtn, micBtn, recbar);
+  async function startVoice() {
+    let rec; try { rec = await Voice.record(); } catch (e) { toast(e && e.name === "NotAllowedError" ? "Permite el micrófono para grabar." : "Este teléfono no puede grabar audio."); return; }
     composer.classList.add("recording"); recWave.textContent = ""; recTime.textContent = "0:00"; if (navigator.vibrate) navigator.vibrate(12);
+    const end = () => { composer.classList.remove("recording"); recWave.textContent = ""; };
     rec.onlevel = (lv, t) => { recTime.textContent = Voice.fmt(t); const b = h("i"); b.style.height = Math.max(10, Math.round(lv * 100)) + "%"; recWave.append(b); while (recWave.childNodes.length > 36) recWave.firstChild.remove(); };
-    rec.onmax = () => { toast("Máximo " + Voice.MAX / 60 + " minutos."); finishRec(s); };
-  });
-  micBtn.addEventListener("pointermove", (e) => {
-    const s = vs; if (!s || !s.down || s.locked || s.over || !s.rec) return;
-    const dx = e.clientX - s.sx, dy = e.clientY - s.sy;
-    micBtn.style.transform = "translate(" + Math.min(0, Math.max(-140, dx)) + "px," + Math.min(0, Math.max(-90, dy)) + "px) scale(1.35)";
-    composer.classList.toggle("cancel", dx < -90);
-    if (dy < -80) { s.locked = true; composer.classList.add("locked"); micBtn.style.transform = ""; if (navigator.vibrate) navigator.vibrate(15); }
-  });
-  const up = (e) => {
-    const s = vs; if (!s) return; s.down = false; try { micBtn.releasePointerCapture(e.pointerId); } catch (x) {}
-    if (!s.rec) return;
-    if (s.locked || s.over) return;
-    const dx = e.clientX - s.sx;
-    if (dx < -90) cancelRec(s); else if (Date.now() - s.t0 < 400) { cancelRec(s); toast("Mantén presionado para grabar, suelta para enviar."); } else finishRec(s);
-  };
-  micBtn.addEventListener("pointerup", up); micBtn.addEventListener("pointercancel", up);
-  const act = (btn, fn) => { btn.addEventListener("pointerup", (e) => { e.preventDefault(); fn(); }); btn.addEventListener("click", (e) => e.preventDefault()); btn.addEventListener("contextmenu", (e) => e.preventDefault()); };
-  act(recSend, () => { if (vs && vs.rec) finishRec(vs); });
-  act(recTrash, () => { if (vs && vs.rec) cancelRec(vs); });
+    const finish = async () => { const r = await rec.stop(); end(); if (!r) return; if (r.dur < 1) { toast("Mensaje muy corto."); return; } await sendMessage(cid, { k: "voice", mime: r.mime, data: r.data, dur: r.dur, wave: r.wave }); paintMsgs(true); };
+    rec.onmax = () => { toast("Máximo " + Voice.MAX / 60 + " minutos."); finish(); };
+    recTrash.onclick = () => { rec.cancel(); end(); };
+    recSend.onclick = finish;
+  }
   const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; };
   const syncBtn = () => { const t = !!ta.value.trim(); sendBtn.hidden = !t; micBtn.hidden = t; };
   const doSend = async () => { const text = ta.value.trim(); if (!text) return; ta.value = ""; fit(); syncBtn(); await sendMessage(cid, { k: "text", text: text.slice(0, 4000) }); paintMsgs(true); };
