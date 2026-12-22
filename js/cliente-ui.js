@@ -14,11 +14,11 @@ function render(v, p, dir) {
 }
 function go(v, p) { history.pushState({ v, p: p == null ? null : p }, ""); render(v, p, "fwd"); }
 function back() { if (history.state && history.state.v !== "list" && history.state.v !== "auth" && history.length > 1) history.back(); else render("list", null, "back"); }
-window.addEventListener("popstate", (e) => { const st = e.state; if (!S.me) return render("auth"); if (!st) return render("list", null, "back"); render(st.v, st.p, "back"); });
+window.addEventListener("popstate", (e) => { if (S.ov) { teardownOverlay(); return; } const st = e.state; if (!S.me) return render("auth"); if (!st) return render("list", null, "back"); render(st.v, st.p, "back"); });
 let toastT = null;
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = true; void t.offsetWidth; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3200); }
 function fatal(msg) { toast(msg); }
-function refreshUI() { updateTitle(); if (S.view === "list") { paintList(); paintStatus(); } else if (S.view === "chat") { paintMsgs(); refreshHeader(); } }
+function refreshUI() { updateTitle(); if (S.view === "list") { paintList(); paintStatus(); paintStrip(); } else if (S.view === "chat") { paintMsgs(); refreshHeader(); } }
 function sheet(items) {
   const close = () => { ov.classList.add("out"); setTimeout(() => ov.remove(), 180); };
   const ov = h("div", { class: "sheet", onclick: (e) => { if (e.target === ov) close(); } },
@@ -116,10 +116,10 @@ const signal = (lvl, label) => { const e = h("span", { class: "sig", "data-l": l
 /* ---------- lista de chats ---------- */
 function renderList() {
   const v = $("v-list"); v.textContent = ""; v.style.position = "relative";
-  const status = h("div", { class: "status" }), list = h("div", { class: "scroll" });
+  const status = h("div", { class: "status" }), strip = h("div", { class: "stbar" }), list = h("div", { class: "scroll" });
   v.append(h("div", { class: "bar" }, h("h1", null, "Cuchicheo"), h("button", { class: "ib", "aria-label": "Buscar", onclick: () => go("search") }, icon("search")), h("button", { class: "ib", "aria-label": "Mi perfil", onclick: () => go("profile", { t: "me" }) }, avatarEl(S.me, "av sm"))),
-    status, list, h("button", { class: "fab", "aria-label": "Nuevo", onclick: () => sheet([{ label: "Nuevo chat", fn: () => go("search") }, { label: "Nuevo grupo", fn: () => go("group", {}) }]) }, icon("pen")));
-  S.ui.list = list; S.ui.status = status; paintList(); paintStatus();
+    status, strip, list, h("button", { class: "fab", "aria-label": "Nuevo", onclick: () => sheet([{ label: "Nuevo chat", fn: () => go("search") }, { label: "Nuevo grupo", fn: () => go("group", {}) }]) }, icon("pen")));
+  S.ui.list = list; S.ui.status = status; S.ui.strip = strip; paintStrip(); paintList(); paintStatus();
   list.classList.add("enter"); setTimeout(() => list.classList.remove("enter"), 900);
 }
 function paintStatus() {
@@ -208,21 +208,55 @@ function renderChat(cid) {
   const file = h("input", { type: "file", style: "display:none", onchange: () => { if (file.files[0]) attach(cid, file.files[0]); file.value = ""; } });
   let lastTyping = 0;
   const sendBtn = h("button", { class: "ib send", "aria-label": "Enviar", onclick: () => doSend(), hidden: true }, icon("send"));
-  const micBtn = h("button", { class: "ib micb", "aria-label": "Grabar mensaje de voz", onclick: () => startVoice() }, icon("mic"));
+  const micBtn = h("button", { class: "ib micb", "aria-label": "Mantén presionado para grabar un mensaje de voz" }, icon("mic"));
   const recDot = h("i", { class: "recdot" }), recTime = h("span", { class: "rectime" }, "0:00"), recWave = h("div", { class: "recwave" });
-  const recTrash = h("button", { class: "ib", "aria-label": "Descartar grabación" }, icon("trash")), recSend = h("button", { class: "ib send", "aria-label": "Enviar mensaje de voz" }, icon("send"));
-  const recbar = h("div", { class: "recbar" }, recTrash, recDot, recTime, recWave, recSend);
-  const composer = h("div", { class: "composer" }, h("button", { class: "ib", "aria-label": "Adjuntar", onclick: () => file.click() }, icon("clip")), ta, file, sendBtn, micBtn, recbar);
-  async function startVoice() {
-    let rec; try { rec = await Voice.record(); } catch (e) { toast(e && e.name === "NotAllowedError" ? "Permite el micrófono para grabar." : "Este teléfono no puede grabar audio."); return; }
+  const recHint = h("span", { class: "rechint" }, icon("back"), "Desliza para cancelar");
+  const lockHint = h("div", { class: "lockhint" }, ico("lock"), h("i", { class: "chev" }));
+  const recTrash = h("button", { class: "ib", "aria-label": "Descartar grabación", type: "button" }, icon("trash")), recSend = h("button", { class: "ib send", "aria-label": "Enviar mensaje de voz", type: "button" }, icon("send"));
+  const recbar = h("div", { class: "recbar" }, recTrash, recDot, recTime, recHint, recWave, recSend);
+  const composer = h("div", { class: "composer" }, h("button", { class: "ib", "aria-label": "Adjuntar", onclick: () => file.click() }, icon("clip")), ta, file, sendBtn, micBtn, recbar, lockHint);
+  /* Voz estilo WhatsApp: mantén presionado y suelta para enviar; desliza a la izquierda para cancelar; desliza arriba para fijar la grabación */
+  let vs = null;
+  const endRec = () => { composer.classList.remove("recording", "locked", "cancel"); recWave.textContent = ""; micBtn.style.transform = ""; vs = null; };
+  const finishRec = async (s) => {
+    if (s.over) return; s.over = true;
+    try {
+      const r = await s.rec.stop(); endRec(); if (!r) { toast("No se pudo grabar el audio."); return; }
+      if (r.dur < 1) { toast("Mensaje muy corto."); return; }
+      await sendMessage(cid, { k: "voice", mime: r.mime, data: r.data, dur: r.dur, wave: r.wave }); paintMsgs(true);
+    } catch (e) { endRec(); toast("No se pudo enviar el audio."); }
+  };
+  const cancelRec = (s) => { if (s.over) return; s.over = true; try { s.rec.cancel(); } catch (e) {} endRec(); };
+  micBtn.addEventListener("contextmenu", (e) => e.preventDefault());
+  micBtn.addEventListener("pointerdown", async (e) => {
+    e.preventDefault(); if (vs) return;
+    try { micBtn.setPointerCapture(e.pointerId); } catch (x) {}
+    const s = vs = { sx: e.clientX, sy: e.clientY, down: true, locked: false, over: false, rec: null, t0: Date.now() };
+    let rec; try { rec = await Voice.record(); } catch (err) { vs = null; toast(err && err.name === "NotAllowedError" ? "Permite el micrófono para grabar." : "Este teléfono no puede grabar audio."); return; }
+    s.rec = rec;
+    if (!s.down) { rec.cancel(); vs = null; toast("Listo. Mantén presionado el micrófono para grabar."); return; }
     composer.classList.add("recording"); recWave.textContent = ""; recTime.textContent = "0:00"; if (navigator.vibrate) navigator.vibrate(12);
-    const end = () => { composer.classList.remove("recording"); recWave.textContent = ""; };
     rec.onlevel = (lv, t) => { recTime.textContent = Voice.fmt(t); const b = h("i"); b.style.height = Math.max(10, Math.round(lv * 100)) + "%"; recWave.append(b); while (recWave.childNodes.length > 36) recWave.firstChild.remove(); };
-    const finish = async () => { const r = await rec.stop(); end(); if (!r) return; if (r.dur < 1) { toast("Mensaje muy corto."); return; } await sendMessage(cid, { k: "voice", mime: r.mime, data: r.data, dur: r.dur, wave: r.wave }); paintMsgs(true); };
-    rec.onmax = () => { toast("Máximo " + Voice.MAX / 60 + " minutos."); finish(); };
-    recTrash.onclick = () => { rec.cancel(); end(); };
-    recSend.onclick = finish;
-  }
+    rec.onmax = () => { toast("Máximo " + Voice.MAX / 60 + " minutos."); finishRec(s); };
+  });
+  micBtn.addEventListener("pointermove", (e) => {
+    const s = vs; if (!s || !s.down || s.locked || s.over || !s.rec) return;
+    const dx = e.clientX - s.sx, dy = e.clientY - s.sy;
+    micBtn.style.transform = "translate(" + Math.min(0, Math.max(-140, dx)) + "px," + Math.min(0, Math.max(-90, dy)) + "px) scale(1.35)";
+    composer.classList.toggle("cancel", dx < -90);
+    if (dy < -80) { s.locked = true; composer.classList.add("locked"); micBtn.style.transform = ""; if (navigator.vibrate) navigator.vibrate(15); }
+  });
+  const up = (e) => {
+    const s = vs; if (!s) return; s.down = false; try { micBtn.releasePointerCapture(e.pointerId); } catch (x) {}
+    if (!s.rec) return;
+    if (s.locked || s.over) return;
+    const dx = e.clientX - s.sx;
+    if (dx < -90) cancelRec(s); else if (Date.now() - s.t0 < 400) { cancelRec(s); toast("Mantén presionado para grabar, suelta para enviar."); } else finishRec(s);
+  };
+  micBtn.addEventListener("pointerup", up); micBtn.addEventListener("pointercancel", up);
+  const act = (btn, fn) => { btn.addEventListener("pointerup", (e) => { e.preventDefault(); fn(); }); btn.addEventListener("click", (e) => e.preventDefault()); btn.addEventListener("contextmenu", (e) => e.preventDefault()); };
+  act(recSend, () => { if (vs && vs.rec) finishRec(vs); });
+  act(recTrash, () => { if (vs && vs.rec) cancelRec(vs); });
   const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; };
   const syncBtn = () => { const t = !!ta.value.trim(); sendBtn.hidden = !t; micBtn.hidden = t; };
   const doSend = async () => { const text = ta.value.trim(); if (!text) return; ta.value = ""; fit(); syncBtn(); await sendMessage(cid, { k: "text", text: text.slice(0, 4000) }); paintMsgs(true); };
@@ -345,7 +379,7 @@ window.addEventListener("online", () => { if (S.me) { startNet(); connectHub(); 
   S.me = await KV.get("me"); S.keys = await KV.get("keys");
   if (S.me && !S.keys) { await resetAll(); return; }
   if (S.me) {
-    S.contacts = (await KV.get("contacts")) || {}; S.chats = (await KV.get("chats")) || {}; S.groups = (await KV.get("groups")) || {}; S.outbox = (await KV.get("outbox")) || {};
+    S.contacts = (await KV.get("contacts")) || {}; await stLoad(); S.chats = (await KV.get("chats")) || {}; S.groups = (await KV.get("groups")) || {}; S.outbox = (await KV.get("outbox")) || {};
     if (!Array.isArray(S.outbox)) S.outbox = [];
     for (const cid of Object.keys(S.chats)) msgsCache[cid] = (await KV.get("m:" + cid)) || [];
     S.room = CONFIG.SALA; history.replaceState({ v: "list" }, ""); render("list"); startNet(); updateTitle();

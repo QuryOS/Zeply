@@ -70,7 +70,7 @@ async function sendMessage(cid, payload) {
   const ch = ensureChat(cid), env = await buildEnv(cid, payload, false);
   const rec = Object.assign({ id: env.id, mine: true, from: S.me.id, ts: env.ts, to: env.to, rc: {}, st: "wait" }, payload);
   pushMsg(cid, rec); queue(env, cid, true);
-  if (cid[0] === "u") { const c = S.contacts[chatKeyOf(cid)]; if (c && !c.sharedProf) { c.sharedProf = true; persist.contacts(); sendRaw(c.id, profilePayload()); } }
+  if (cid[0] === "u") { const c = S.contacts[chatKeyOf(cid)]; if (c && !c.sharedProf) { c.sharedProf = true; persist.contacts(); sendRaw(c.id, profilePayload()); stSendActiveTo(c.id); } }
   refreshUI(); return rec;
 }
 const profilePayload = () => ({ k: "prof", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar || "", cover: S.me.cover || "", birth: S.me.birth || "", city: S.me.city || "", bio: S.me.bio || "" });
@@ -250,6 +250,7 @@ async function processEnv(env, via) {
   await applyPayload(env, c, p); return true;
 }
 async function applyPayload(env, c, p) {
+  if (p.k === "story" || p.k === "storydel" || p.k === "storyview") { stHandle(env, p); return; }
   const cid = env.g ? "g:" + env.g : "u:" + env.from;
   if (p.k === "text" || p.k === "img" || p.k === "file" || p.k === "voice") {
     if (p.k === "voice" && (typeof p.data !== "string" || p.data.length > 1500000)) return;
