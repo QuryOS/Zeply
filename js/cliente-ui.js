@@ -156,6 +156,7 @@ function saveFile(m) {
 }
 function bubble(m, cid) {
   if (m.k === "sys") return h("div", { class: "day" }, m.text);
+  if (m.k === "call") return h("div", { class: "callmsg" + (m.status === "missed" || m.status === "failed" ? " bad" : "") }, ico(m.video ? "video" : "phone"), h("span", null, m.text), h("small", null, fmtHM(m.ts)));
   const b = h("div", { class: "b " + (m.mine ? "me" : "them") });
   if (!m.mine && cid[0] === "g") b.append(h("div", { class: "who", style: "color:" + colorOf(m.from) }, fullName(S.contacts[m.from])));
   if (m.k === "img") {
@@ -264,6 +265,7 @@ function renderChat(cid) {
   ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer:coarse)").matches) { e.preventDefault(); doSend(); } };
   v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")),
     h("button", { style: "display:flex;gap:10px;align-items:center;flex:1;min-width:0;text-align:left", onclick: () => go("profile", cid[0] === "u" ? { t: "u", id: chatKeyOf(cid) } : { t: "g", id: chatKeyOf(cid) }) }, avatarEl(ent.av, "av sm"), h("div", { style: "min-width:0" }, h("div", { style: "font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, ent.title), sub)),
+    cid[0] === "u" ? h("button", { class: "ib", "aria-label": "Llamar", onclick: () => startCall(chatKeyOf(cid), false) }, icon("phone")) : null, cid[0] === "u" ? h("button", { class: "ib", "aria-label": "Videollamada", onclick: () => startCall(chatKeyOf(cid), true) }, icon("video")) : null,
     h("button", { class: "ib", "aria-label": "Más", onclick: () => sheet([{ label: cid[0] === "u" ? "Ver perfil" : "Info del grupo", fn: () => go("profile", cid[0] === "u" ? { t: "u", id: chatKeyOf(cid) } : { t: "g", id: chatKeyOf(cid) }) }, { label: "Borrar chat", danger: true, confirm: true, fn: () => { delete S.chats[cid]; msgsCache[cid] = []; persist.chats(); persist.msgs(cid); back(); } }]) }, icon("more"))),
     msgs, composer);
   S.ui.msgs = msgs; S.ui.sub = sub; if (S.seen) delete S.seen[cid]; paintMsgs(true); refreshHeader(); markRead(cid);

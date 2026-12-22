@@ -37,11 +37,11 @@ const chatKeyOf = (cid) => cid.slice(2);
 const recipientsOf = (cid) => cid[0] === "u" ? [chatKeyOf(cid)] : (S.groups[chatKeyOf(cid)] ? S.groups[chatKeyOf(cid)].members.map((m) => m.id).filter((i) => i !== S.me.id) : []);
 function previewOf(m) {
   const who = m.mine ? "Tú: " : "";
-  if (m.k === "img") return who + "Foto" + (m.text ? " " + m.text : ""); if (m.k === "file") return who + (m.name || "Archivo"); if (m.k === "voice") return who + "Mensaje de voz (" + Voice.fmt(m.dur || 0) + ")"; if (m.k === "sys") return m.text; return who + m.text;
+  if (m.k === "img") return who + "Foto" + (m.text ? " " + m.text : ""); if (m.k === "file") return who + (m.name || "Archivo"); if (m.k === "call") return m.text; if (m.k === "voice") return who + "Mensaje de voz (" + Voice.fmt(m.dur || 0) + ")"; if (m.k === "sys") return m.text; return who + m.text;
 }
 function pushMsg(cid, m) {
   const list = getMsgs(cid); if (list.some((x) => x.id === m.id)) return false;
-  list.push(m); const ch = ensureChat(cid); ch.ts = m.ts; ch.last = { text: previewOf(m), ts: m.ts, mine: !!m.mine, ic: m.k === "img" ? "image" : m.k === "file" ? "file" : m.k === "voice" ? "mic" : "" };
+  list.push(m); const ch = ensureChat(cid); ch.ts = m.ts; ch.last = { text: previewOf(m), ts: m.ts, mine: !!m.mine, ic: m.k === "img" ? "image" : m.k === "file" ? "file" : m.k === "voice" ? "mic" : m.k === "call" ? (m.video ? "video" : "phone") : "" };
   persist.msgs(cid); persist.chats(); return true;
 }
 function sysMsg(cid, text) { pushMsg(cid, { id: "s" + rid(), k: "sys", text, ts: Date.now(), mine: false, from: "" }); }
@@ -53,7 +53,7 @@ async function buildEnv(cid, payload, eph) {
   if (cid[0] === "u") { const c = S.contacts[chatKeyOf(cid)]; if (!c) throw new Error("sin contacto"); key = await pairKey(S.keys.encPriv, c.pubEnc); }
   else { const g = S.groups[chatKeyOf(cid)]; if (!g) throw new Error("sin grupo"); key = await groupKeyFrom(g.key); }
   const { iv, ct } = await aesEnc(key, payload);
-  const env = { id, from: S.me.id, to, ts, iv, ct }; if (cid[0] === "g") env.g = chatKeyOf(cid); if (eph) env.eph = 1; else if (payload && ["text", "img", "file", "voice", "ginv"].includes(payload.k)) env.n = 1;
+  const env = { id, from: S.me.id, to, ts, iv, ct }; if (cid[0] === "g") env.g = chatKeyOf(cid); if (eph) env.eph = 1; else if (payload && ["text", "img", "file", "voice", "ginv", "ring"].includes(payload.k)) env.n = 1;
   env.sig = await signText(S.keys.sigPriv, sigText(env)); return env;
 }
 function queue(env, cid, isMsg) {
@@ -219,6 +219,7 @@ function startNet() {
   if (S.peer || !S.me) return;
   const p = S.peer = new Peer("cuch-u-" + S.me.id); let tries = 0;
   p.on("open", () => { S.peerOpen = true; connectHub(); flush(); refreshUI(); });
+  p.on("call", onMediaCall);
   p.on("connection", (conn) => {
     conn.on("data", (d) => onDirectData(conn, d));
     conn.on("close", () => { for (const k in S.directs) if (S.directs[k] === conn) delete S.directs[k]; });
@@ -229,7 +230,7 @@ function startNet() {
     if (e.type === "unavailable-id") {
       try { p.destroy(); } catch (x) {} S.peer = null;
       if (tries++ < 8) setTimeout(startNet, 5000); else toast("Tu cuenta parece abierta en otra pestaña. Ciérrala allí.");
-    } else if (e.type === "peer-unavailable") { if (msg.includes("cuch-h-")) hubDown(S.hub); else directFailed(msg); }
+    } else if (e.type === "peer-unavailable") { if (msg.includes("cuch-h-")) hubDown(S.hub); else { callPeerGone(msg); directFailed(msg); } }
     else if (["network", "server-error", "socket-error", "socket-closed"].includes(e.type)) { S.peerOpen = false; refreshUI(); }
   });
 }
@@ -250,6 +251,7 @@ async function processEnv(env, via) {
   await applyPayload(env, c, p); return true;
 }
 async function applyPayload(env, c, p) {
+  if (p.k === "ring" || p.k === "callend") { callHandle(env, p); return; }
   if (p.k === "story" || p.k === "storydel" || p.k === "storyview") { stHandle(env, p); return; }
   const cid = env.g ? "g:" + env.g : "u:" + env.from;
   if (p.k === "text" || p.k === "img" || p.k === "file" || p.k === "voice") {
@@ -302,7 +304,7 @@ function sendReceipts(cid, ids, lvl) {
 }
 function markRead(cid) {
   const ch = S.chats[cid]; if (ch && ch.unread) { ch.unread = 0; persist.chats(); }
-  const ids = getMsgs(cid).filter((m) => !m.mine && m.k !== "sys" && (m.rs || 0) < 2).map((m) => m.id);
+  const ids = getMsgs(cid).filter((m) => !m.mine && m.k !== "sys" && m.k !== "call" && (m.rs || 0) < 2).map((m) => m.id);
   if (ids.length) sendReceipts(cid, ids, "r"); updateTitle();
 }
 function notifyNew(cid, c) {
