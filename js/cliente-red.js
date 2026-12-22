@@ -70,10 +70,10 @@ async function sendMessage(cid, payload) {
   const ch = ensureChat(cid), env = await buildEnv(cid, payload, false);
   const rec = Object.assign({ id: env.id, mine: true, from: S.me.id, ts: env.ts, to: env.to, rc: {}, st: "wait" }, payload);
   pushMsg(cid, rec); queue(env, cid, true);
-  if (cid[0] === "u") { const c = S.contacts[chatKeyOf(cid)]; if (c && !c.sharedProf) { c.sharedProf = true; persist.contacts(); sendRaw(c.id, profilePayload()); stSendActiveTo(c.id); } }
+  if (cid[0] === "u") { const c = S.contacts[chatKeyOf(cid)]; if (c && !c.sharedProf) { c.sharedProf = true; persist.contacts(); sendRaw(c.id, profilePayload()); stSendActiveTo(c.id); pfSendAllTo(c.id); } }
   refreshUI(); return rec;
 }
-const profilePayload = () => ({ k: "prof", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar || "", cover: S.me.cover || "", birth: S.me.birth || "", city: S.me.city || "", bio: S.me.bio || "" });
+const profilePayload = () => ({ k: "prof", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar || "", cover: S.me.cover || "", birth: S.me.birth || "", city: S.me.city || "", bio: S.me.bio || "", work: S.me.work || "", school: S.me.school || "" });
 
 /* ---------- avisos con la app cerrada (Web Push vacio, el contenido viaja por el servidor) ---------- */
 const pushOk = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -251,6 +251,7 @@ async function processEnv(env, via) {
   await applyPayload(env, c, p); return true;
 }
 async function applyPayload(env, c, p) {
+  if (p.k === "pitem" || p.k === "pitemdel") { pfHandle(env, p); return; }
   if (p.k === "ring" || p.k === "callend") { callHandle(env, p); return; }
   if (p.k === "story" || p.k === "storydel" || p.k === "storyview") { stHandle(env, p); return; }
   const cid = env.g ? "g:" + env.g : "u:" + env.from;
@@ -273,7 +274,7 @@ async function applyPayload(env, c, p) {
   if (p.k === "typing") { S.typing[cid] = { who: env.from, until: Date.now() + 5000 }; refreshHeader(); setTimeout(refreshHeader, 5200); return; }
   if (p.k === "prof") {
     if (S.contacts[env.from]) {
-      Object.assign(S.contacts[env.from], { name: clean(p.name, 30) || c.name, surname: clean(p.surname, 30) || c.surname, cover: String(p.cover || "").length < 120000 ? p.cover || "" : "", birth: clean(p.birth, 12), city: clean(p.city, 40), bio: clean(p.bio, 300) });
+      Object.assign(S.contacts[env.from], { name: clean(p.name, 30) || c.name, surname: clean(p.surname, 30) || c.surname, cover: String(p.cover || "").length < 120000 ? p.cover || "" : "", birth: clean(p.birth, 12), city: clean(p.city, 40), work: clean(p.work, 60), school: clean(p.school, 60), bio: clean(p.bio, 300) });
       if (String(p.avatar || "").length < 20000) S.contacts[env.from].avatar = p.avatar || "";
       persist.contacts(); refreshUI();
     } return;

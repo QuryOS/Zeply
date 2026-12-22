@@ -336,6 +336,7 @@ function renderProfile(p) {
   const bar = (t) => h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), h("h1", null, t));
   if (p.t === "u") {
     const c = S.contacts[p.id]; if (!c) return back();
+    return profileFB(c, false);
     v.append(bar("Perfil"), h("div", { class: "scroll" }, headerCard(c, false), h("div", { class: "form" }, h("div", null, h("h2", { style: "margin:0" }, fullName(c)), h("div", { class: "hint" }, c.number || "")),
       h("div", { class: "panel" }, infoRow("Ciudad", c.city), infoRow("Nacimiento", c.birth), c.bio ? h("div", null, c.bio) : null, !c.city && !c.birth && !c.bio ? h("span", { class: "hint" }, "No ha compartido más datos.") : null),
       h("button", { class: "btn", onclick: () => { ensureChat("u:" + c.id); go("chat", "u:" + c.id); } }, "Enviar mensaje"))));
@@ -350,25 +351,26 @@ function renderProfile(p) {
       h("button", { class: "btn danger", onclick: (e) => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Toca otra vez para salir"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Salir del grupo"; }, 3000); return; } leaveGroup(g.id).then(() => render("list")); } }, "Salir del grupo"))));
     return;
   }
-  /* mi perfil */
+  if (p.t === "me") return profileFB(S.me, true);
+  /* editar mi perfil */
   const D = Object.assign({}, S.me), m = S.me;
   const f = (id, label, key, attrs) => h("label", { class: "field", for: id }, label, h(attrs && attrs.tag === "textarea" ? "textarea" : "input", Object.assign({ id, type: "text", value: D[key] || "", maxlength: 40, oninput: (e) => (D[key] = e.target.value) }, attrs || {})));
   const save = h("button", { class: "btn" }, "Guardar cambios");
   save.onclick = () => {
     if (!clean(D.name) || !clean(D.surname)) { toast("Nombre y apellido no pueden quedar vacíos."); return; }
-    Object.assign(S.me, { name: clean(D.name, 30), surname: clean(D.surname, 30), avatar: D.avatar || "", cover: D.cover || "", birth: clean(D.birth, 12), city: clean(D.city, 40), bio: clean(D.bio, 300) });
+    Object.assign(S.me, { name: clean(D.name, 30), surname: clean(D.surname, 30), avatar: D.avatar || "", cover: D.cover || "", birth: clean(D.birth, 12), city: clean(D.city, 40), work: clean(D.work, 60), school: clean(D.school, 60), bio: clean(D.bio, 300) });
     persist.me(); hubSend({ t: "upd", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar });
     Object.values(S.contacts).forEach((c) => { if (c.sharedProf) sendRaw(c.id, profilePayload()); }); toast("Perfil guardado");
   };
-  v.append(bar("Mi perfil"), h("div", { class: "scroll" }, headerCard(D, true, (k, val) => (D[k] = val)), h("div", { class: "form" },
+  v.append(bar("Editar perfil"), h("div", { class: "scroll" }, headerCard(D, true, (k, val) => (D[k] = val)), h("div", { class: "form" },
     h("div", { class: "panel" }, h("div", { class: "kv" }, h("span", { class: "hint" }, "Tu número"), h("b", { class: "mono" }, m.number || "—")), h("div", { class: "kv" }, h("span", { class: "hint" }, "Servidor"), S.hubOk ? signal(3, "Conectado") : signal(0, "Sin conexión")), h("p", { class: "hint", style: "margin:0" }, "Con tu número o tu nombre te encuentran en el buscador.")),
-    f("p-name", "Nombre", "name", { maxlength: 30 }), f("p-surname", "Apellido", "surname", { maxlength: 30 }), f("p-birth", "Fecha de nacimiento", "birth", { type: "date", maxlength: 12 }), f("p-city", "Ciudad", "city"), f("p-bio", "Sobre mí", "bio", { tag: "textarea", rows: 3, maxlength: 300 }), save,
+    f("p-name", "Nombre", "name", { maxlength: 30 }), f("p-surname", "Apellido", "surname", { maxlength: 30 }), f("p-birth", "Fecha de nacimiento", "birth", { type: "date", maxlength: 12 }), f("p-city", "Ciudad", "city"), f("p-work", "Trabajo", "work", { maxlength: 60 }), f("p-school", "Estudios", "school", { maxlength: 60 }), f("p-bio", "Sobre mí", "bio", { tag: "textarea", rows: 3, maxlength: 300 }), save,
     h("button", { class: "btn danger", onclick: (e) => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Toca otra vez: se borra todo de este teléfono"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Cerrar sesión y borrar datos"; }, 3500); return; } resetAll(); } }, "Cerrar sesión y borrar datos"),
     h("p", { class: "hint" }, "Tus claves viven solo en este teléfono. Si las borras, pierdes tu cuenta y tus mensajes."))));
 }
 async function resetAll() {
   for (const cid of Object.keys(S.chats)) await KV.set("m:" + cid, null);
-  for (const k of ["me", "keys", "contacts", "chats", "groups", "outbox"]) await KV.set(k, null);
+  for (const k of ["me", "keys", "contacts", "chats", "groups", "outbox", "stories", "pf"]) await KV.set(k, null);
   location.href = location.pathname;
 }
 
@@ -381,7 +383,7 @@ window.addEventListener("online", () => { if (S.me) { startNet(); connectHub(); 
   S.me = await KV.get("me"); S.keys = await KV.get("keys");
   if (S.me && !S.keys) { await resetAll(); return; }
   if (S.me) {
-    S.contacts = (await KV.get("contacts")) || {}; await stLoad(); S.chats = (await KV.get("chats")) || {}; S.groups = (await KV.get("groups")) || {}; S.outbox = (await KV.get("outbox")) || {};
+    S.contacts = (await KV.get("contacts")) || {}; await stLoad(); await pfLoad(); S.chats = (await KV.get("chats")) || {}; S.groups = (await KV.get("groups")) || {}; S.outbox = (await KV.get("outbox")) || {};
     if (!Array.isArray(S.outbox)) S.outbox = [];
     for (const cid of Object.keys(S.chats)) msgsCache[cid] = (await KV.get("m:" + cid)) || [];
     S.room = CONFIG.SALA; history.replaceState({ v: "list" }, ""); render("list"); startNet(); updateTitle();
