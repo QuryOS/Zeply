@@ -409,3 +409,26 @@ button { cursor: pointer; border: 0; background: none; touch-action: manipulatio
 .tmpv-hint { position: absolute; left: 0; right: 0; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 6px; justify-content: center; align-items: center; color: #ddd; font-size: .85rem; }
 .tmpv-hint .ico { width: 16px; height: 16px; }
 canvas.dis { position: fixed; z-index: 70; pointer-events: none; }
+
+/* ---- sin zoom ni seleccion al mantener presionado (solo se puede seleccionar al escribir) ---- */
+html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+img, video, canvas { -webkit-user-drag: none; -webkit-touch-callout: none; }
+
+/* ---- stickers: hora sobre el sticker, bocina movible, marco transparente ---- */
+.stk.bdt, .sk-prev.bdt { border-color: rgba(255,255,255,.38); box-shadow: none; background-clip: padding-box; }
+.b.stkb { padding: 0; width: fit-content; line-height: 0; }
+.b.stkb .meta { position: absolute; right: 8px; bottom: 8px; float: none; margin: 0; line-height: 1.3; z-index: 2; }
+.stk-snd { left: auto; top: auto; right: auto; bottom: auto; border: 0; padding: 0; }
+.stk-snd.p-tl { left: 8px; top: 8px; } .stk-snd.p-tr { right: 8px; top: 8px; } .stk-snd.p-bl { left: 8px; bottom: 8px; } .stk-snd.p-br { right: 8px; bottom: 8px; }
+.stk-w .stk-snd { pointer-events: auto; cursor: pointer; z-index: 3; }
+.b.stkb .stk-snd.p-br { bottom: 32px; } .b.stkb .stk-snd.p-bl { bottom: 8px; }
+.sk-prev { position: relative; }
+.spk-pick { position: relative; width: 64px; height: 64px; border-radius: 12px; background: var(--panel); flex: none; }
+.spk-b { position: absolute; width: 24px; height: 24px; border-radius: 50%; background: var(--line); }
+.spk-b.on { background: var(--accent); }
+.spk-b.p-tl { left: 5px; top: 5px; } .spk-b.p-tr { right: 5px; top: 5px; } .spk-b.p-bl { left: 5px; bottom: 5px; } .spk-b.p-br { right: 5px; bottom: 5px; }
+.sk-trim { display: grid; gap: 8px; } .sk-trim .sk-row span:first-child { min-width: 52px; }
+.sk-tlb { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sk-row[hidden], .spk-pick[hidden] { display: none; }

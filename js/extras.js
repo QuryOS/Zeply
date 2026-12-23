@@ -48,12 +48,11 @@ function peekChat(cid) {
   if (document.querySelector(".peek")) return;
   const ent = chatEntity(cid), list = getMsgs(cid).filter((m) => m.k !== "sys").slice(-12);
   const body = h("div", { class: "peek-body" });
-  if (!list.length) body.append(h("p", { class: "hint", style: "text-align:center" }, "Sin mensajes."));
   list.forEach((m) => body.append(bubble(m, cid)));
   let openIt = false;
   const card = h("div", { class: "peek-card" },
-    h("div", { class: "peek-h" }, avatarEl(ent.av, "av sm"), h("div", { style: "min-width:0" }, h("b", null, ent.title), h("div", { class: "hint" }, "Vista previa, no se marca como leído"))),
-    body, h("div", { class: "peek-f" }, "Toca para abrir el chat"));
+    h("div", { class: "peek-h" }, avatarEl(ent.av, "av sm"), h("div", { style: "min-width:0" }, h("b", null, ent.title))),
+    body);
   card.onclick = () => { openIt = true; closeOverlay(); };
   const ov = h("div", { class: "peek", onclick: (e) => { if (e.target === ov) closeOverlay(); } }, card);
   openOverlay(ov, () => { if (openIt) setTimeout(() => go("chat", cid), 0); });
@@ -120,6 +119,7 @@ function msgMenu(m, cid) {
   if (m.k === "sys" || m.k === "call") return;
   const it = [];
   if (m.k === "text" && !m.tmp && m.text) it.push({ label: "Copiar", fn: () => copyText(m.text) });
+  if (m.k === "sticker" && !m.tmp) it.push({ label: "Guardar sticker", fn: () => stkSaveFrom(m) });
   it.push({ label: "Borrar para mí", danger: true, confirm: true, fn: () => delLocal(cid, [m.id]) });
   if (m.mine) it.push({ label: "Borrar para todos", danger: true, confirm: true, fn: () => delAll(cid, m.id) });
   sheet(it);
@@ -197,7 +197,7 @@ function tmpOpen(m, cid) {
   };
   const ov = h("div", { class: "tmpv", onclick: (e) => { if (e.target === ov) leave(true); } },
     h("button", { class: "stc-x pf-vx", "aria-label": "Cerrar", onclick: () => leave(true) }, icon("close")),
-    card, h("div", { class: "tmpv-hint" }, ico("timer"), "Se desintegrará al salir"));
+    card);
   openOverlay(ov, () => { if (!st.done) leave(false); });
   requestAnimationFrame(() => requestAnimationFrame(measure)); addEventListener("resize", measure, { once: true });
 }
