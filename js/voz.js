@@ -74,5 +74,5 @@ const Voice = (() => {
     if (VP.id === m.id && VP.audio) { VP.ui = ui; loop(); } else paintUI(ui, 0, false, 0);
     return root;
   }
-  return { record, bubble, fmt, MAX };
+  return { record, bubble, fmt, MAX, stopAll };
 })();

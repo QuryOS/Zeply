@@ -126,7 +126,7 @@ function stOpen(owner) {
     cancelAnimationFrame(raf); const s = cur(); acc = 0; t0 = 0; stage.textContent = ""; stage.classList.remove("in"); void stage.offsetWidth; stage.classList.add("in");
     bars.forEach((b, k) => { b.firstChild.style.transform = "scaleX(" + (k < i ? 1 : 0) + ")"; });
     time.textContent = stAgo(s.ts);
-    if (s.kind === "text") { stage.style.background = s.bg; dur = 5000; const t = h("div", { class: "stv-text" }, s.text); t.style.fontSize = s.text.length > 120 ? "1.35rem" : s.text.length > 50 ? "1.8rem" : "2.2rem"; stage.append(t); }
+    if (s.kind === "text") { stage.style.background = s.bg; dur = 5000; const t = h("div", { class: "stv-text" }, linkify(s.text)); t.style.fontSize = s.text.length > 120 ? "1.35rem" : s.text.length > 50 ? "1.8rem" : "2.2rem"; stage.append(t); }
     else { stage.style.background = "#000"; dur = 7000; stage.append(h("img", { class: "stv-img", src: "data:" + s.mime + ";base64," + s.data, alt: "Estado" })); if (s.cap) stage.append(h("div", { class: "stv-cap" }, s.cap)); }
     if (!mine) { s.seen = true; stSave(); if (!s.vsent) { s.vsent = true; sendRaw(owner, { k: "storyview", id: s.id }); } }
     refreshFoot(); raf = requestAnimationFrame(step);

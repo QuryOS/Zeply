@@ -98,7 +98,7 @@ function profileFB(c, mine) {
   const add = (label, fn) => h("button", { class: "pf-add", onclick: fn, "aria-label": label }, ico("plus"), h("span", null, label));
   const photoGrid = h("div", { class: "pf-grid" }, photos.map(tilePhoto), mine && photos.length < PF_MAX.img ? add("Añadir", pfPickPhoto) : null);
   const vidRow = h("div", { class: "pf-vrow" }, vids.map(tileVid), mine && vids.length < PF_MAX.vid ? add("Añadir", pfPickVideo) : null);
-  v.append(back, h("div", { class: "scroll pf" }, cover, h("div", { class: "pf-head" }, av, h("h2", null, fullName(c)), c.bio ? h("p", { class: "pf-bio" }, c.bio) : mine ? h("p", { class: "hint" }, "Añade una biografía en Editar perfil.") : null, acts),
+  v.append(back, h("div", { class: "scroll pf" }, cover, h("div", { class: "pf-head" }, av, h("h2", null, fullName(c)), c.bio ? h("p", { class: "pf-bio" }, linkify(c.bio)) : mine ? h("p", { class: "hint" }, "Añade una biografía en Editar perfil.") : null, acts),
     sec("Información", "", info.length ? h("div", null, info) : h("p", { class: "hint", style: "margin:0" }, mine ? "Completa tus datos en Editar perfil." : "No ha compartido más datos.")),
     photos.length || mine ? sec("Fotos destacadas", photos.length ? String(photos.length) : "", photoGrid) : null,
     vids.length || mine ? sec("Videos", vids.length ? String(vids.length) : "", vidRow) : null,
