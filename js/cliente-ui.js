@@ -168,6 +168,8 @@ function bubble(m, cid) {
     b.append(h("div", { class: "file" }, ico("file"), h("div", { style: "min-width:0" }, h("div", { style: "font-weight:600;overflow-wrap:anywhere" }, m.name || "Archivo"), h("div", { class: "hint" }, fmtSize(m.size || 0) + " · ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); saveFile(m); } }, "Guardar")))));
   } else if (m.k === "video") {
     videoBubble(m, b);
+  } else if (m.k === "loc") {
+    locBubble(m, b);
   } else if (m.k === "sticker") {
     stkBubble(m, b);
   } else if (m.k === "voice") {
@@ -224,7 +226,7 @@ function renderChat(cid) {
   const recTrash = h("button", { class: "ib", "aria-label": "Descartar grabación", type: "button" }, icon("trash")), recSend = h("button", { class: "ib send", "aria-label": "Enviar mensaje de voz", type: "button" }, icon("send"));
   const recbar = h("div", { class: "recbar" }, recTrash, recDot, recTime, recHint, recWave, recSend);
   const tmpBtn = h("button", { class: "ib tmpt", "aria-label": "Mensajes temporales", onclick: () => { T.on = !T.on; tmpBtn.classList.toggle("on", T.on); composer.classList.toggle("istmp", T.on); ta.placeholder = T.on ? "Mensaje temporal" : "Mensaje"; toast(T.on ? "Temporales activados: se ven una sola vez." : "Temporales desactivados."); } }, icon("timer"));
-  const composer = h("div", { class: "composer" }, h("button", { class: "ib", "aria-label": "Adjuntar", onclick: () => file.click() }, icon("clip")), h("button", { class: "ib", "aria-label": "Stickers", onclick: () => stkTray(cid) }, icon("sticker")), tmpBtn, ta, file, sendBtn, micBtn, recbar, lockHint);
+  const composer = h("div", { class: "composer" }, h("button", { class: "ib", "aria-label": "Adjuntar", onclick: () => sheet([{ label: "Foto, video o archivo", fn: () => file.click() }, { label: "Ubicación", fn: () => locSend(cid) }]) }, icon("clip")), h("button", { class: "ib", "aria-label": "Stickers", onclick: () => stkTray(cid) }, icon("sticker")), tmpBtn, ta, file, sendBtn, micBtn, recbar, lockHint);
   /* Voz estilo WhatsApp: mantén presionado y suelta para enviar; desliza a la izquierda para cancelar; desliza arriba para fijar la grabación */
   let vs = null;
   const endRec = () => { composer.classList.remove("recording", "locked", "cancel"); recWave.textContent = ""; micBtn.style.transform = ""; vs = null; };

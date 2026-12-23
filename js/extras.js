@@ -88,7 +88,7 @@ async function sendVideoFile(cid, file, tmp) {
 }
 
 /* ---------- ultimo mensaje de un chat ---------- */
-function icOf(m) { return m.k === "img" ? "image" : m.k === "file" ? "file" : m.k === "voice" ? "mic" : m.k === "video" ? "video" : m.k === "call" ? (m.video ? "video" : "phone") : m.k === "sticker" ? "sticker" : ""; }
+function icOf(m) { return m.k === "img" ? "image" : m.k === "file" ? "file" : m.k === "voice" ? "mic" : m.k === "loc" ? "pin" : m.k === "video" ? "video" : m.k === "call" ? (m.video ? "video" : "phone") : m.k === "sticker" ? "sticker" : ""; }
 function fixChat(cid) {
   const ch = S.chats[cid]; if (!ch) return;
   const list = getMsgs(cid), lm = list.slice().reverse().find((x) => x.k !== "sys");
@@ -119,6 +119,7 @@ function msgMenu(m, cid) {
   if (m.k === "sys" || m.k === "call") return;
   const it = [];
   if (m.k === "text" && !m.tmp && m.text) it.push({ label: "Copiar", fn: () => copyText(m.text) });
+  if (m.k === "loc") it.push({ label: "Copiar coordenadas", fn: () => copyText(m.lat + ", " + m.lon) });
   if (m.k === "sticker" && !m.tmp) it.push({ label: "Guardar sticker", fn: () => stkSaveFrom(m) });
   it.push({ label: "Borrar para mí", danger: true, confirm: true, fn: () => delLocal(cid, [m.id]) });
   if (m.mine) it.push({ label: "Borrar para todos", danger: true, confirm: true, fn: () => delAll(cid, m.id) });

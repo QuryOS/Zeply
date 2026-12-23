@@ -39,6 +39,7 @@ function previewOf(m) {
   const who = m.mine ? "Tú: " : "";
   if (m.tmp) return who + (m.k === "img" ? "Foto temporal" : m.k === "voice" ? "Audio temporal" : m.k === "video" ? "Video temporal" : "Mensaje temporal");
   if (m.k === "video") return who + "Video";
+  if (m.k === "loc") return who + "Ubicación";
   if (m.k === "img") return who + "Foto" + (m.text ? " " + m.text : ""); if (m.k === "file") return who + (m.name || "Archivo"); if (m.k === "call") return m.text; if (m.k === "sticker") return who + "Sticker"; if (m.k === "voice") return who + "Mensaje de voz (" + Voice.fmt(m.dur || 0) + ")"; if (m.k === "sys") return m.text; return who + m.text;
 }
 function pushMsg(cid, m) {
@@ -56,7 +57,7 @@ async function buildEnv(cid, payload, eph) {
   if (cid[0] === "u") { const c = S.contacts[chatKeyOf(cid)]; if (!c) throw new Error("sin contacto"); key = await pairKey(S.keys.encPriv, c.pubEnc); }
   else { const g = S.groups[chatKeyOf(cid)]; if (!g) throw new Error("sin grupo"); key = await groupKeyFrom(g.key); }
   const { iv, ct } = await aesEnc(key, payload);
-  const env = { id, from: S.me.id, to, ts, iv, ct }; if (cid[0] === "g") env.g = chatKeyOf(cid); if (eph) env.eph = 1; else if (payload && ["text", "img", "file", "voice", "video", "sticker", "ginv", "ring"].includes(payload.k)) env.n = 1;
+  const env = { id, from: S.me.id, to, ts, iv, ct }; if (cid[0] === "g") env.g = chatKeyOf(cid); if (eph) env.eph = 1; else if (payload && ["text", "img", "file", "voice", "video", "loc", "sticker", "ginv", "ring"].includes(payload.k)) env.n = 1;
   env.sig = await signText(S.keys.sigPriv, sigText(env)); return env;
 }
 function queue(env, cid, isMsg) {
@@ -266,13 +267,14 @@ async function applyPayload(env, c, p) {
     for (const m of getMsgs(rc)) if (m.mine && m.tmp && m.id === p.id && !m.opened) { m.opened = 1; ch = true; }
     if (ch) { persist.msgs(rc); refreshUI(); } return;
   }
-  if (p.k === "text" || p.k === "img" || p.k === "file" || p.k === "voice" || p.k === "video" || p.k === "sticker") {
+  if (p.k === "text" || p.k === "img" || p.k === "file" || p.k === "voice" || p.k === "video" || p.k === "loc" || p.k === "sticker") {
+    if (p.k === "loc" && !locOk(+p.lat, +p.lon)) return;
     let stk = null; if (p.k === "sticker") { stk = stkClean(p); if (!stk) return; }
     if (p.k === "video" && (typeof p.data !== "string" || p.data.length > 1700000 || !/^video\/(webm|mp4)$/.test(p.mime) || (p.poster && (typeof p.poster !== "string" || p.poster.length > 60000)))) return;
     if (p.k === "voice" && (typeof p.data !== "string" || p.data.length > 1500000)) return;
     if (env.g && !S.groups[env.g]) return;
     const ch = ensureChat(cid);
-    const isNew = pushMsg(cid, { id: env.id, mine: false, from: env.from, ts: env.ts, k: p.k, text: String(p.text || "").slice(0, 4000), name: p.name, mime: p.mime, size: p.size, data: p.data, w: p.w, h: p.h, dur: p.k === "voice" || p.k === "video" ? Math.min(+p.dur || 0, 600) : undefined, wave: p.k === "voice" && Array.isArray(p.wave) ? p.wave.slice(0, 60).map((x) => Math.max(0, Math.min(100, +x || 0))) : undefined, rs: 0, snd: stk ? stk.snd : undefined, aud: stk ? stk.aud : undefined, shape: stk ? stk.shape : undefined, border: stk ? stk.border : undefined, spk: stk ? stk.spk : undefined, poster: stk ? stk.poster : p.k === "video" ? p.poster || "" : undefined, tmp: ["text", "img", "voice", "video"].includes(p.k) && p.tmp ? 1 : 0 });
+    const isNew = pushMsg(cid, { id: env.id, mine: false, from: env.from, ts: env.ts, k: p.k, text: String(p.text || "").slice(0, 4000), name: p.name, mime: p.mime, size: p.size, data: p.data, w: p.w, h: p.h, dur: p.k === "voice" || p.k === "video" ? Math.min(+p.dur || 0, 600) : undefined, wave: p.k === "voice" && Array.isArray(p.wave) ? p.wave.slice(0, 60).map((x) => Math.max(0, Math.min(100, +x || 0))) : undefined, lat: p.k === "loc" ? +p.lat : undefined, lon: p.k === "loc" ? +p.lon : undefined, rs: 0, snd: stk ? stk.snd : undefined, aud: stk ? stk.aud : undefined, shape: stk ? stk.shape : undefined, border: stk ? stk.border : undefined, spk: stk ? stk.spk : undefined, poster: stk ? stk.poster : p.k === "video" ? p.poster || "" : undefined, tmp: ["text", "img", "voice", "video"].includes(p.k) && p.tmp ? 1 : 0 });
     if (!isNew) return;
     if (S.view === "chat" && S.param === cid && document.visibilityState === "visible") markRead(cid);
     else { ch.unread = (ch.unread || 0) + 1; persist.chats(); sendReceipts(cid, [env.id], "d"); notifyNew(cid, c); }
