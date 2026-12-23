@@ -1,0 +1,56 @@
+/* Ajustes: como usar la aplicacion y privacidad (quien ve tus destacadas, publicaciones y estados) */
+const PRIV_AREAS = [["feat", "Fotos y videos destacados"], ["posts", "Publicaciones"], ["stories", "Estados"]];
+const pfArea = (kind) => (kind === "post" ? "posts" : "feat");
+const privGet = (a) => { const p = S.me.priv || {}; const x = p[a]; return x && ["all", "some", "none"].includes(x.m) ? { m: x.m, ids: Array.isArray(x.ids) ? x.ids : [] } : { m: "all", ids: [] }; };
+function privTargets(a) { const x = privGet(a), all = Object.keys(S.contacts); return x.m === "all" ? all : x.m === "none" ? [] : all.filter((u) => x.ids.includes(u)); }
+const privAllows = (a, uid) => privTargets(a).includes(uid);
+function privSendAll(a, u) {
+  if (a === "stories") ST.mine.forEach((s) => sendRaw(u, stPayload(s)));
+  else PF.mine.filter((x) => pfArea(x.kind) === a).forEach((x) => sendRaw(u, pfPayload(x)));
+}
+function privRetract(a, u) {
+  if (a === "stories") ST.mine.forEach((s) => sendRaw(u, { k: "storydel", id: s.id }));
+  else PF.mine.filter((x) => pfArea(x.kind) === a).forEach((x) => sendRaw(u, { k: "pitemdel", id: x.id }));
+}
+/* al cambiar la audiencia, quien deja de verlo pierde la copia y quien empieza a verlo la recibe */
+function privSet(a, nx) {
+  const before = privTargets(a); S.me.priv = S.me.priv || {}; S.me.priv[a] = nx; persist.me(); const after = privTargets(a);
+  after.filter((u) => !before.includes(u)).forEach((u) => privSendAll(a, u));
+  before.filter((u) => !after.includes(u)).forEach((u) => privRetract(a, u));
+}
+function privLabel(a) { const x = privGet(a); return x.m === "all" ? "Todos mis contactos" : x.m === "none" ? "Nadie" : "Solo " + privTargets(a).length + (privTargets(a).length === 1 ? " contacto" : " contactos"); }
+function privPick(a, title) {
+  const cur = new Set(privGet(a).ids), boxes = [];
+  const rows = Object.values(S.contacts).sort((x, y) => fullName(x).localeCompare(fullName(y))).map((c) => { const cb = h("input", { type: "checkbox", checked: cur.has(c.id) }); boxes.push([c.id, cb]); return h("label", { class: "pick-row" }, avatarEl(c, "av sm"), h("span", null, fullName(c)), cb); });
+  const save = h("button", { class: "stc-save", type: "button", onclick: () => { privSet(a, { m: "some", ids: boxes.filter(([, cb]) => cb.checked).map(([id]) => id) }); closeOverlay(); } }, "Guardar");
+  const ov = h("div", { class: "sk-ed" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: closeOverlay }, icon("close")), h("span", { class: "stc-n" }, title)),
+    h("div", { class: "sk-body pick" }, rows.length ? rows : h("p", { class: "hint" }, "Aún no tienes contactos."), rows.length ? save : null));
+  openOverlay(ov, () => { if (S.view === "settings") renderSettings(); });
+}
+function privMenu(a, title) {
+  sheet([
+    { label: "Todos mis contactos", fn: () => { privSet(a, { m: "all", ids: [] }); renderSettings(); } },
+    { label: "Solo algunos contactos", fn: () => privPick(a, title) },
+    { label: "Nadie", fn: () => { privSet(a, { m: "none", ids: [] }); renderSettings(); } }
+  ]);
+}
+const HOWTO = [
+  ["Chats", "Mantén presionado un chat de la lista para ver sus últimos mensajes sin marcarlos como leídos. Toca esa ventana para abrir el chat."],
+  ["Mensajes", "Mantén presionado un mensaje para copiarlo o borrarlo. Si lo borras para todos desaparece en ambos teléfonos, sin dejar ningún aviso."],
+  ["Mensajes temporales", "Toca el reloj junto al clip y lo que envíes (texto, foto, audio o video) se verá una sola vez. Al salir se desintegra."],
+  ["Mensajes de voz", "Mantén presionado el micrófono para grabar y suelta para enviar. Desliza a la izquierda para cancelar o hacia arriba para fijar la grabación."],
+  ["Stickers", "Crea stickers con una foto, un GIF o un video. En los videos eliges de dónde a dónde se corta (hasta 6 segundos), el marco y la esquina de la bocina. El sonido solo suena al tocar la bocina. Mantén presionado un sticker recibido para guardarlo."],
+  ["Estados", "Duran 24 horas. Quien los ve puede darles corazón y solo tú lo sabes."],
+  ["Tu perfil", "Puedes tener hasta 9 fotos destacadas, 3 videos y todas las publicaciones de texto que quieras. Los videos se reducen a 480p y 12 segundos. Lo que publicas lo ven los contactos que elijas en Privacidad."],
+  ["Llamadas", "Toca el teléfono o la cámara en el chat. Con Atrás o con el botón de minimizar sigues en la llamada y una barra verde te permite volver."]
+];
+function renderSettings() {
+  const v = $("v-settings"), keep = v.querySelector(".scroll") ? v.querySelector(".scroll").scrollTop : 0; v.textContent = "";
+  const row = (label, val, fn) => h("button", { class: "set-row", onclick: fn }, h("span", null, label), h("small", null, val), ico("next"));
+  const priv = PRIV_AREAS.map(([a, t]) => row(t, privLabel(a), () => privMenu(a, t)));
+  const how = HOWTO.map(([t, d]) => h("details", { class: "howto" }, h("summary", null, t), h("p", null, d)));
+  v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), h("h1", null, "Ajustes")),
+    h("div", { class: "scroll set" }, h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Privacidad")), h("div", { class: "set-list" }, priv)),
+      h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Cómo usar la aplicación")), how)));
+  v.querySelector(".scroll").scrollTop = keep;
+}

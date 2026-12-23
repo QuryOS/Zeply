@@ -13,7 +13,7 @@ function stPurge(silent) {
 setInterval(() => stPurge(false), 60000);
 const stAgo = (ts) => { const m = Math.max(0, Math.round((Date.now() - ts) / 60000)); return m < 1 ? "ahora" : m < 60 ? "hace " + m + " min" : "hace " + Math.floor(m / 60) + " h"; };
 const stPayload = (s) => ({ k: "story", id: s.id, ts: s.ts, kind: s.kind, text: s.text || "", bg: s.bg || "", mime: s.mime || "", data: s.data || "", cap: s.cap || "" });
-const stTargets = () => Object.keys(S.contacts);
+const stTargets = () => privTargets("stories");
 function stPublish(s) {
   const st = Object.assign({ id: rid(), ts: Date.now(), views: {} }, s); ST.mine.push(st); stSave();
   const pl = stPayload(st); stTargets().forEach((u) => sendRaw(u, pl)); return st;
@@ -22,7 +22,7 @@ function stDelete(id) {
   ST.mine = ST.mine.filter((s) => s.id !== id); stSave(); stTargets().forEach((u) => sendRaw(u, { k: "storydel", id }));
 }
 /* al hacer amistad nueva se le manda lo que sigue vigente */
-function stSendActiveTo(uid) { ST.mine.forEach((s) => sendRaw(uid, stPayload(s))); }
+function stSendActiveTo(uid) { if (!privAllows("stories", uid)) return; ST.mine.forEach((s) => sendRaw(uid, stPayload(s))); }
 /* recibir */
 function stHandle(env, p) {
   const u = env.from;
@@ -111,7 +111,8 @@ function stOpen(owner) {
   const c = mine ? S.me : S.contacts[owner];
   const bars = list.map(() => h("div", { class: "stv-seg" }, h("i")));
   const stage = h("div", { class: "stv-stage" }), time = h("span", { class: "stv-time" });
-  const eyeN = h("span", null, "0"), foot = h("div", { class: "stv-foot" });
+  const eyeN = h("span", null, "0"), likeN = h("span", null, "0"), foot = h("div", { class: "stv-foot" + (mine ? "" : " vw") });
+  let heartSync = () => {};
   const ov = h("div", { class: "stv" }, stage, h("div", { class: "stv-top" }, h("div", { class: "stv-bars" }, bars),
     h("div", { class: "stv-head" }, avatarEl({ name: c.name, surname: c.surname, avatar: c.avatar, id: c.id }, "av sm"), h("div", { class: "stv-who" }, h("b", null, mine ? "Mi estado" : fullName(c)), time), h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: closeOverlay }, icon("close")))), foot);
   let t0 = 0, acc = 0, dur = 5000, raf = 0, paused = false, holdT = 0, held = false, sy = 0, dead = false;
@@ -121,7 +122,7 @@ function stOpen(owner) {
     bars[i].firstChild.style.transform = "scaleX(" + Math.min(1, acc / dur) + ")";
     if (acc >= dur) return next(); raf = requestAnimationFrame(step);
   };
-  const refreshFoot = () => { const s = cur(); if (mine && s) eyeN.textContent = Object.keys(s.views || {}).length; };
+  const refreshFoot = () => { const s = cur(); if (mine && s) { eyeN.textContent = Object.keys(s.views || {}).length; likeN.textContent = Object.keys(s.likes || {}).length; } };
   const show = () => {
     cancelAnimationFrame(raf); const s = cur(); acc = 0; t0 = 0; stage.textContent = ""; stage.classList.remove("in"); void stage.offsetWidth; stage.classList.add("in");
     bars.forEach((b, k) => { b.firstChild.style.transform = "scaleX(" + (k < i ? 1 : 0) + ")"; });
@@ -129,15 +130,21 @@ function stOpen(owner) {
     if (s.kind === "text") { stage.style.background = s.bg; dur = 5000; const t = h("div", { class: "stv-text" }, linkify(s.text)); t.style.fontSize = s.text.length > 120 ? "1.35rem" : s.text.length > 50 ? "1.8rem" : "2.2rem"; stage.append(t); }
     else { stage.style.background = "#000"; dur = 7000; stage.append(h("img", { class: "stv-img", src: "data:" + s.mime + ";base64," + s.data, alt: "Estado" })); if (s.cap) stage.append(h("div", { class: "stv-cap" }, s.cap)); }
     if (!mine) { s.seen = true; stSave(); if (!s.vsent) { s.vsent = true; sendRaw(owner, { k: "storyview", id: s.id }); } }
-    refreshFoot(); raf = requestAnimationFrame(step);
+    refreshFoot(); heartSync(); raf = requestAnimationFrame(step);
   };
   const next = () => { if (i < list.length - 1) { i++; show(); } else closeOverlay(); };
   const prev = () => { if (i > 0) i--; show(); };
   if (mine) {
     foot.append(h("button", { class: "stv-eye", "aria-label": "Quién lo vio", onclick: () => { paused = true; const s = cur(), v = Object.entries(s.views || {}).sort((a, b) => b[1] - a[1]);
         sheet(v.length ? v.map(([u, ts]) => ({ label: fullName(S.contacts[u]) + " · " + fmtHM(ts), fn: () => {} })) : [{ label: "Nadie lo ha visto todavía", fn: () => {} }]); const w = setInterval(() => { if (!document.querySelector(".sheet")) { paused = false; clearInterval(w); } }, 300); } }, ico("eye"), eyeN),
+      h("button", { class: "stv-like", "aria-label": "Quién le dio corazón", onclick: () => { paused = true; const s = cur(), v = Object.keys(s.likes || {});
+        sheet(v.length ? v.map((u) => ({ label: fullName(S.contacts[u]), fn: () => {} })) : [{ label: "Nadie le ha dado corazón todavía", fn: () => {} }]); const w = setInterval(() => { if (!document.querySelector(".sheet")) { paused = false; clearInterval(w); } }, 300); } }, ico("heart"), likeN),
       h("button", { class: "stv-del", "aria-label": "Eliminar estado", onclick: () => { paused = true; sheet([{ label: "Eliminar este estado", danger: true, confirm: true, fn: () => { const id = cur().id; stDelete(id); list.splice(i, 1); if (!list.length) { closeOverlay(); return; } bars.pop().remove(); if (i >= list.length) i = list.length - 1; show(); } }]); const w = setInterval(() => { if (!document.querySelector(".sheet")) { paused = false; clearInterval(w); } }, 300); } }, ico("trash")),
       h("button", { class: "stv-add", "aria-label": "Nuevo estado", onclick: () => { closeOverlay(); setTimeout(stNewSheet, 120); } }, ico("plus")));
+  }
+  if (!mine) {
+    const hb = h("button", { class: "stv-heart", "aria-label": "Me gusta", onclick: (e) => { e.stopPropagation(); const s = cur(); s.liked = !s.liked; stSave(); sendRaw(owner, { k: "heart", t: "story", id: s.id, on: !!s.liked }); heartSync(); } }, ico("heart"));
+    heartSync = () => hb.classList.toggle("on", !!cur().liked); foot.append(hb);
   }
   const area = h("div", { class: "stv-tap" });
   area.addEventListener("pointerdown", (e) => { sy = e.clientY; held = false; clearTimeout(holdT); holdT = setTimeout(() => { held = true; paused = true; ov.classList.add("hold"); }, 220); });
