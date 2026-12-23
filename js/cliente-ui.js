@@ -100,7 +100,7 @@ function renderAuth() {
   };
   v.append(h("div", { class: "scroll" },
     h("div", { class: "form" },
-            h("div", { style: "display:flex;justify-content:space-between;align-items:center" }, h("h1", { style: "margin:8px 0 4px;font-size:1.8rem" }, "Cuchicheo"), sala),
+            h("div", { style: "display:flex;justify-content:space-between;align-items:center" }, h("h1", { style: "margin:8px 0 4px;font-size:1.8rem" }, "Zeply"), sala),
       h("p", { class: "hint" }, "Crea tu cuenta. Tus datos y tus claves se quedan en este teléfono."),
       headerCard(D, true, (k, val) => (D[k] = val)),
       inp("a-name", "Nombre", "name", { autocomplete: "given-name", maxlength: 30 }), inp("a-surname", "Apellido", "surname", { autocomplete: "family-name", maxlength: 30 }),
@@ -117,7 +117,7 @@ const signal = (lvl, label) => { const e = h("span", { class: "sig", "data-l": l
 function renderList() {
   const v = $("v-list"); v.textContent = ""; v.style.position = "relative";
   const status = h("div", { class: "status" }), strip = h("div", { class: "stbar" }), list = h("div", { class: "scroll" });
-  v.append(h("div", { class: "bar" }, h("h1", null, "Cuchicheo"), h("button", { class: "ib", "aria-label": "Buscar", onclick: () => go("search") }, icon("search")), h("button", { class: "ib", "aria-label": "Mi perfil", onclick: () => go("profile", { t: "me" }) }, avatarEl(S.me, "av sm"))),
+  v.append(h("div", { class: "bar" }, h("h1", null, "Zeply"), h("button", { class: "ib", "aria-label": "Buscar", onclick: () => go("search") }, icon("search")), h("button", { class: "ib", "aria-label": "Mi perfil", onclick: () => go("profile", { t: "me" }) }, avatarEl(S.me, "av sm"))),
     status, strip, list, h("button", { class: "fab", "aria-label": "Nuevo", onclick: () => sheet([{ label: "Nuevo chat", fn: () => go("search") }, { label: "Nuevo grupo", fn: () => go("group", {}) }]) }, icon("pen")));
   S.ui.list = list; S.ui.status = status; S.ui.strip = strip; paintStrip(); paintList(); paintStatus();
   list.classList.add("enter"); setTimeout(() => list.classList.remove("enter"), 900);
@@ -164,6 +164,8 @@ function bubble(m, cid) {
     b.append(h("img", { class: "pic", src, alt: "Foto", onclick: () => lightbox(src) })); if (m.text) b.append(h("div", null, m.text));
   } else if (m.k === "file") {
     b.append(h("div", { class: "file" }, ico("file"), h("div", { style: "min-width:0" }, h("div", { style: "font-weight:600;overflow-wrap:anywhere" }, m.name || "Archivo"), h("div", { class: "hint" }, fmtSize(m.size || 0) + " · ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); saveFile(m); } }, "Guardar")))));
+  } else if (m.k === "sticker") {
+    stkBubble(m, b);
   } else if (m.k === "voice") {
     b.append(Voice.bubble(m, cid)); b.classList.add("vb");
   } else b.append(document.createTextNode(m.text));
@@ -215,7 +217,7 @@ function renderChat(cid) {
   const lockHint = h("div", { class: "lockhint" }, ico("lock"), h("i", { class: "chev" }));
   const recTrash = h("button", { class: "ib", "aria-label": "Descartar grabación", type: "button" }, icon("trash")), recSend = h("button", { class: "ib send", "aria-label": "Enviar mensaje de voz", type: "button" }, icon("send"));
   const recbar = h("div", { class: "recbar" }, recTrash, recDot, recTime, recHint, recWave, recSend);
-  const composer = h("div", { class: "composer" }, h("button", { class: "ib", "aria-label": "Adjuntar", onclick: () => file.click() }, icon("clip")), ta, file, sendBtn, micBtn, recbar, lockHint);
+  const composer = h("div", { class: "composer" }, h("button", { class: "ib", "aria-label": "Adjuntar", onclick: () => file.click() }, icon("clip")), h("button", { class: "ib", "aria-label": "Stickers", onclick: () => stkTray(cid) }, icon("sticker")), ta, file, sendBtn, micBtn, recbar, lockHint);
   /* Voz estilo WhatsApp: mantén presionado y suelta para enviar; desliza a la izquierda para cancelar; desliza arriba para fijar la grabación */
   let vs = null;
   const endRec = () => { composer.classList.remove("recording", "locked", "cancel"); recWave.textContent = ""; micBtn.style.transform = ""; vs = null; };
@@ -370,7 +372,7 @@ function renderProfile(p) {
 }
 async function resetAll() {
   for (const cid of Object.keys(S.chats)) await KV.set("m:" + cid, null);
-  for (const k of ["me", "keys", "contacts", "chats", "groups", "outbox", "stories", "pf"]) await KV.set(k, null);
+  for (const k of ["me", "keys", "contacts", "chats", "groups", "outbox", "stories", "pf", "stk"]) await KV.set(k, null);
   location.href = location.pathname;
 }
 
@@ -383,7 +385,7 @@ window.addEventListener("online", () => { if (S.me) { startNet(); connectHub(); 
   S.me = await KV.get("me"); S.keys = await KV.get("keys");
   if (S.me && !S.keys) { await resetAll(); return; }
   if (S.me) {
-    S.contacts = (await KV.get("contacts")) || {}; await stLoad(); await pfLoad(); S.chats = (await KV.get("chats")) || {}; S.groups = (await KV.get("groups")) || {}; S.outbox = (await KV.get("outbox")) || {};
+    S.contacts = (await KV.get("contacts")) || {}; await stLoad(); await pfLoad(); await stkLoad(); S.chats = (await KV.get("chats")) || {}; S.groups = (await KV.get("groups")) || {}; S.outbox = (await KV.get("outbox")) || {};
     if (!Array.isArray(S.outbox)) S.outbox = [];
     for (const cid of Object.keys(S.chats)) msgsCache[cid] = (await KV.get("m:" + cid)) || [];
     S.room = CONFIG.SALA; history.replaceState({ v: "list" }, ""); render("list"); startNet(); updateTitle();
