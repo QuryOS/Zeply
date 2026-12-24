@@ -217,13 +217,14 @@ async function ping(uid, force) {
     const j = await r.json().catch(() => ({}));
     if (j.status === 404 || j.status === 410) { delete u.push; saveUsers(); render(); }
     const st = j.status || r.status; res = { ok: r.ok && st < 300, status: st, why: pushWhy(st, j) };
-  } catch (e) { res = { ok: false, status: 0, why: "No se pudo llegar a la función. Revisa la dirección y que esté publicada." }; }
+  } catch (e) { res = { ok: false, status: 0, why: "La función no respondió. Casi siempre es porque falló por dentro (claves VAPID mal pegadas) o con código viejo. Pega el worker.js nuevo, revisa las dos claves y vuelve a tocar Conectar." }; }
   pushStat.sent++; if (!res.ok) { pushStat.fail++; pushStat.last = res; } else pushStat.last = null;
   paintPush(); return res;
 }
 function pushWhy(st, j) {
   const d = j && j.detail ? " (" + String(j.detail).slice(0, 80) + ")" : "";
   if (st < 300) return "";
+  if (j && j.error === "vapid") return "La función no pudo firmar el aviso: VAPID_PRIVATE no corresponde a VAPID_PUBLIC o está mal pegada. Genera claves nuevas aquí y pégalas las dos en la función." + d;
   if (st === 401 && j && j.error === "token") return "El token de la función no coincide.";
   if (st === 401 || st === 403) return "El servicio de avisos rechazó las claves (" + st + "). Las claves VAPID_PUBLIC y VAPID_PRIVATE de la función no son un par, o ese teléfono se suscribió con otra clave. Abre la app en ese teléfono para que se suscriba de nuevo." + d;
   if (st === 400) return "El servicio de avisos rechazó la petición (400)." + d;
@@ -257,10 +258,11 @@ $("pk-save").onclick = async () => {
   try {
     const r = await fetch(url); const j = await r.json();
     if (!j.key) throw new Error("sin clave");
+    if (j.check && j.check !== "ok") throw new Error("claves");
     const t = await fetch(url, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, token ? { Authorization: "Bearer " + token } : {}), body: "{}" });
     if (t.status === 401) throw new Error("token");
     cfg.push = { url, token, key: j.key }; saveCfg(); $("pk-st").textContent = "Conectado a la función."; paintPush();
-  } catch (e) { showErr(String(e.message) === "token" ? "La función respondió que el token no coincide." : "No pude conectar con esa dirección. Revisa que la función esté publicada y tenga VAPID_PUBLIC."); }
+  } catch (e) { showErr(String(e.message) === "claves" ? "La función tiene las claves VAPID mal: la privada no corresponde a la pública o está mal pegada. Genera claves nuevas con el botón, pega las dos en la función y publícala." : String(e.message) === "token" ? "La función respondió que el token no coincide." : "No pude conectar con esa dirección. Revisa que la función esté publicada y tenga VAPID_PUBLIC."); }
 };
 
 /* ---------- panel ---------- */
