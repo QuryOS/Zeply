@@ -30,6 +30,7 @@ async function ensureContact(cd, extra) {
 }
 function validB64(s) { try { return typeof s === "string" && s.length < 200 && fromB64(s).length === 65; } catch (e) { return false; } }
 function ensureChat(cid) {
+  if (cid[0] === "u" && S.contacts[cid.slice(2)] && S.contacts[cid.slice(2)].vis) { delete S.contacts[cid.slice(2)].vis; persist.contacts(); }
   if (!S.chats[cid]) { S.chats[cid] = { id: cid, type: cid[0], ts: Date.now(), unread: 0, last: null }; persist.chats(); }
   return S.chats[cid];
 }
@@ -257,6 +258,7 @@ async function processEnv(env, via) {
   await applyPayload(env, c, p); return true;
 }
 async function applyPayload(env, c, p) {
+  if (p.k === "preq") { preqHandle(env, c); return; }
   if (p.k === "pitem" || p.k === "pitemdel") { pfHandle(env, p); return; }
   if (p.k === "ring" || p.k === "callend") { callHandle(env, p); return; }
   if (p.k === "story" || p.k === "storydel" || p.k === "storyview") { stHandle(env, p); return; }
@@ -293,7 +295,7 @@ async function applyPayload(env, c, p) {
     if (S.contacts[env.from]) {
       Object.assign(S.contacts[env.from], { name: clean(p.name, 30) || c.name, surname: clean(p.surname, 30) || c.surname, cover: String(p.cover || "").length < 400000 ? p.cover || "" : "", avatarHd: String(p.avatarHd || "").length < 300000 ? p.avatarHd || "" : "", birth: clean(p.birth, 12), city: clean(p.city, 40), work: clean(p.work, 60), school: clean(p.school, 60), bio: clean(p.bio, 300), fx: p.fx !== false, shareOk: p.share !== false, song: validSong(p.song) });
       if (String(p.avatar || "").length < 20000) S.contacts[env.from].avatar = p.avatar || "";
-      persist.contacts(); refreshUI();
+      persist.contacts(); refreshUI(); if (S.view === "profile" && S.param && S.param.id === env.from) renderProfile(S.param);
     } return;
   }
   if (p.k === "ginv") {

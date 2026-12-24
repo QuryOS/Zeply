@@ -14,7 +14,7 @@ function render(v, p, dir) {
 }
 function go(v, p) { history.pushState({ v, p: p == null ? null : p }, ""); render(v, p, "fwd"); }
 function back() { if (history.state && history.state.v !== "list" && history.state.v !== "auth" && history.length > 1) history.back(); else render("list", null, "back"); }
-window.addEventListener("popstate", (e) => { if (S.ov) { teardownOverlay(); return; } const st = e.state; if (!S.me) return render("auth"); if (!st) return render("list", null, "back"); render(st.v, st.p, "back"); });
+window.addEventListener("popstate", (e) => { if (S.ov) { if (S.ov.lock) { history.pushState({ v: "ov" }, ""); return; } teardownOverlay(); return; } const st = e.state; if (!S.me) return render("auth"); if (!st) return render("list", null, "back"); render(st.v, st.p, "back"); });
 let toastT = null;
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = true; void t.offsetWidth; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3200); }
 function fatal(msg) { toast(msg); }
@@ -290,17 +290,17 @@ function renderSearch() {
   const res = h("div", { class: "scroll" }), q = h("input", { type: "text", placeholder: "Nombre, apellido o número", "aria-label": "Buscar", style: "flex:1;min-width:0;border:0;outline:0;background:var(--panel);border-radius:20px;padding:10px 14px", autocomplete: "off" });
   v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), q), res);
   let seq = 0;
-  const row = (c, sub, fn) => h("button", { class: "row", onclick: fn }, avatarEl(c, "av"), h("div", { class: "mid" }, h("div", { class: "t" }, fullName(c)), h("div", { class: "s" }, sub)));
+  const row = (c, sub, fn, pf) => h("button", { class: "row", onclick: fn }, (() => { const a = avatarEl(c, "av"); if (pf) a.onclick = (e) => { e.stopPropagation(); pf(); }; return a; })(), h("div", { class: "mid" }, h("div", { class: "t" }, fullName(c)), h("div", { class: "s" }, sub)));
   const open = async (card) => { const c = await ensureContact(card); if (!c) { toast("No se pudo abrir ese contacto."); return; } ensureChat("u:" + c.id); go("chat", "u:" + c.id); };
   const paint = async () => {
     const term = norm(q.value), s = ++seq; res.textContent = "";
-    const mine = Object.values(S.contacts).filter((c) => !term || norm(fullName(c) + " " + (c.number || "")).includes(term));
+    const mine = Object.values(S.contacts).filter((c) => !c.vis).filter((c) => !term || norm(fullName(c) + " " + (c.number || "")).includes(term));
     if (mine.length) { res.append(h("div", { class: "sec" }, "Contactos")); mine.forEach((c) => res.append(row(c, c.number || "", () => open(c)))); }
     if (term.length >= 2) {
       if (!S.hubOk) { res.append(h("div", { class: "empty" }, "Para buscar personas nuevas necesitas conexión con el servidor.")); return; }
       const list = await hubReq({ t: "search", q: q.value }); if (s !== seq) return;
       const fresh = (list || []).filter((c) => !S.contacts[c.id]);
-      if (fresh.length) { res.append(h("div", { class: "sec" }, "Personas")); fresh.forEach((c) => res.append(row(c, c.number, () => open(c)))); }
+      if (fresh.length) { res.append(h("div", { class: "sec" }, "Personas")); fresh.forEach((c) => res.append(row(c, c.number, () => open(c), async () => { const k = await ensureContact(c, { stranger: true, vis: true }); if (k) go("profile", { t: "u", id: k.id }); }))); }
       else if (!mine.length) res.append(h("div", { class: "empty" }, "No encontré a nadie con “" + q.value + "”."));
     } else if (!mine.length) res.append(h("div", { class: "empty" }, "Escribe un nombre, un apellido o un número (+99 …) para buscar."));
   };
@@ -312,7 +312,7 @@ function renderGroup(p) {
   const v = $("v-group"); v.textContent = ""; const adding = p && p.add, sel = new Set();
   const name = h("input", { type: "text", id: "g-name", placeholder: "Nombre del grupo", maxlength: 40, "aria-label": "Nombre del grupo", class: "g-name" });
   const existing = adding ? S.groups[p.add].members.map((m) => m.id) : [];
-  const cands = Object.values(S.contacts).filter((c) => !existing.includes(c.id)).sort((a, b) => fullName(a).localeCompare(fullName(b)));
+  const cands = Object.values(S.contacts).filter((c) => !c.vis && !existing.includes(c.id)).sort((a, b) => fullName(a).localeCompare(fullName(b)));
   const btn = h("button", { class: "btn", style: "margin:12px 16px;width:auto" }, adding ? "Añadir" : "Crear grupo");
   const list = h("div", { class: "scroll" });
   const upd = () => { btn.classList.toggle("dim", !sel.size || (!adding && !clean(name.value))); btn.textContent = (adding ? "Añadir" : "Crear grupo") + (sel.size ? " (" + sel.size + ")" : ""); };
@@ -349,6 +349,7 @@ function renderProfile(p) {
   const bar = (t) => h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), h("h1", null, t));
   if (p.t === "u") {
     const c = S.contacts[p.id]; if (!c) return back();
+    preqSend(c.id);
     return profileFB(c, false);
     v.append(bar("Perfil"), h("div", { class: "scroll" }, headerCard(c, false), h("div", { class: "form" }, h("div", null, h("h2", { style: "margin:0" }, fullName(c)), h("div", { class: "hint" }, c.number || "")),
       h("div", { class: "panel" }, infoRow("Ciudad", c.city), infoRow("Nacimiento", c.birth), c.bio ? h("div", null, c.bio) : null, !c.city && !c.birth && !c.bio ? h("span", { class: "hint" }, "No ha compartido más datos.") : null),

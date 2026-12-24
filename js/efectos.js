@@ -56,34 +56,42 @@ function songPick() {
   inp.onchange = () => { const f = inp.files[0]; inp.remove(); if (f) songEditor(f); }; inp.click();
 }
 async function songEditor(file) {
-  const AC = window.AudioContext || window.webkitAudioContext; let ctx, buf;
-  try { ctx = new AC(); buf = await ctx.decodeAudioData(await file.arrayBuffer()); } catch (e) { toast("No pude leer ese audio."); return; }
-  const CLIP = 30, dur = buf.duration, len = Math.min(CLIP, dur), maxStart = Math.max(0, dur - len); let src = null, dead = false, busy = false;
+  const AC = window.AudioContext || window.webkitAudioContext; let ctx, buf, src = null, dead = false, busy = true;
+  const fill = h("i"), btxt = h("b", null, "Leyendo el audio…"), bsub = h("span", { class: "hint" }, "Espera un momento, no cierres esta pantalla.");
+  const busyL = h("div", { class: "song-busy" }, h("div", { class: "song-bx" }, ico("music"), btxt, h("div", { class: "song-bar on" }, fill), bsub));
+  const body = h("div", { class: "sk-body pk" });
+  const closeX = h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: () => { if (!busy) closeOverlay(); } }, icon("close"));
+  const ov = h("div", { class: "sk-ed" }, h("div", { class: "stc-top" }, closeX, h("span", { class: "stc-n" }, "Música del perfil")), body, busyL);
+  const stopP = () => { if (src) { try { src.stop(); } catch (e) {} src = null; } if (prev) prev.textContent = "Escuchar"; };
+  const killCtx = () => { try { ctx && ctx.state !== "closed" && ctx.close().catch(() => {}); } catch (e) {} };
+  let prev = null;
+  openOverlay(ov, () => { dead = true; stopP(); killCtx(); }); S.ov.lock = true; fill.classList.add("ind");
+  try { ctx = new AC(); buf = await ctx.decodeAudioData(await file.arrayBuffer()); } catch (e) { S.ov && S.ov.el === ov && (S.ov.lock = false, closeOverlay()); toast("No pude leer ese audio."); return; }
+  if (dead) return;
+  fill.classList.remove("ind"); busy = false; if (S.ov) S.ov.lock = false; busyL.hidden = true;
+  const CLIP = 30, dur = buf.duration, len = Math.min(CLIP, dur), maxStart = Math.max(0, dur - len);
   const fmt = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
   const rng = h("input", { type: "range", id: "song-start", min: 0, max: Math.floor(maxStart), step: 1, value: 0, "aria-label": "Inicio del fragmento" });
   const lab = h("div", { class: "hint", id: "song-lab" }); const upd = () => { lab.textContent = "Desde " + fmt(+rng.value) + " hasta " + fmt(+rng.value + len); }; rng.oninput = () => { stopP(); upd(); }; upd();
-  const stopP = () => { if (src) { try { src.stop(); } catch (e) {} src = null; } prev.textContent = "Escuchar"; };
-  const prev = h("button", { class: "btn ghost", type: "button", onclick: () => { if (src) return stopP(); src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.onended = () => { src = null; prev.textContent = "Escuchar"; }; src.start(0, +rng.value, len); prev.textContent = "Detener"; } }, "Escuchar");
-  const bar = h("div", { class: "song-bar" }, h("i")); 
+  prev = h("button", { class: "btn ghost", type: "button", onclick: () => { if (src) return stopP(); src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.onended = () => { src = null; prev.textContent = "Escuchar"; }; src.start(0, +rng.value, len); prev.textContent = "Detener"; } }, "Escuchar");
   const ok = h("button", { class: "stc-save", type: "button", onclick: async () => {
-    if (busy) return; busy = true; stopP(); ok.disabled = true; bar.classList.add("on");
+    if (busy) return; busy = true; stopP(); S.ov.lock = true; busyL.hidden = false; btxt.textContent = "Preparando la música… 0%"; bsub.textContent = "Dura unos " + Math.ceil(len) + " segundos. No cierres esta pantalla.";
     try {
       const dest = ctx.createMediaStreamDestination(), s = ctx.createBufferSource(); s.buffer = buf; s.connect(dest);
       const mt = window.MediaRecorder && MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
       const mr = new MediaRecorder(dest.stream, mt ? { mimeType: mt, audioBitsPerSecond: 48000 } : { audioBitsPerSecond: 48000 }), ch = [];
       mr.ondataavailable = (e) => e.data.size && ch.push(e.data);
-      const t0 = Date.now(), iv = setInterval(() => { bar.firstChild.style.transform = "scaleX(" + Math.min(1, (Date.now() - t0) / (len * 1000)) + ")"; }, 150);
+      const t0 = Date.now(), iv = setInterval(() => { const p = Math.min(1, (Date.now() - t0) / (len * 1000)); fill.style.transform = "scaleX(" + p + ")"; btxt.textContent = "Preparando la música… " + Math.round(p * 100) + "%"; }, 120);
       const done = new Promise((r) => (mr.onstop = r)); mr.start(500); s.start(0, +rng.value, len); s.onended = () => setTimeout(() => mr.state !== "inactive" && mr.stop(), 150); await done; clearInterval(iv);
       if (dead) return;
+      btxt.textContent = "Guardando…"; fill.style.transform = "scaleX(1)";
       const blob = new Blob(ch, { type: mr.mimeType || "audio/webm" }), d = toB64(new Uint8Array(await blob.arrayBuffer()));
-      if (d.length >= 480000) { toast("El fragmento es demasiado pesado."); busy = false; ok.disabled = false; return; }
+      if (d.length >= 480000) { toast("El fragmento es demasiado pesado."); busy = false; S.ov.lock = false; busyL.hidden = true; return; }
       S.me.song = { n: clean(file.name.replace(/\.[^.]+$/, ""), 40) || "Canción", m: blob.type.split(";")[0] || "audio/webm", d }; persist.me(); pushProfile(); musicStop();
-      try { ctx.state !== "closed" && ctx.close().catch(() => {}); } catch (e) {} closeOverlay(); toast("Música del perfil lista."); if (S.view === "profile") renderProfile(S.param);
-    } catch (e) { toast("No pude preparar el audio."); busy = false; ok.disabled = false; bar.classList.remove("on"); }
+      busy = false; S.ov.lock = false; closeOverlay(); toast("Música del perfil lista."); if (S.view === "profile") renderProfile(S.param);
+    } catch (e) { toast("No pude preparar el audio."); busy = false; if (S.ov) S.ov.lock = false; busyL.hidden = true; }
   } }, "Listo");
-  const ov = h("div", { class: "sk-ed" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: closeOverlay }, icon("close")), h("span", { class: "stc-n" }, "Música del perfil")),
-    h("div", { class: "sk-body pick" }, h("div", { class: "song-n" }, ico("music"), h("b", null, clean(file.name, 40))), h("div", { class: "hint" }, "Duración " + fmt(dur) + (dur > CLIP ? ". Se usan 30 segundos." : "")), rng, lab, prev, bar, ok));
-  openOverlay(ov, () => { dead = true; stopP(); try { ctx.state !== "closed" && ctx.close().catch(() => {}); } catch (e) {} });
+  body.append(h("div", { class: "song-n" }, ico("music"), h("b", null, clean(file.name, 60))), h("div", { class: "hint" }, "Duración " + fmt(dur) + (dur > CLIP ? ". Se usan 30 segundos." : "")), rng, lab, prev, ok);
 }
 
 /* ---------- compartir publicaciones ---------- */
@@ -96,11 +104,23 @@ function sharePost(x, c) {
 }
 function sharePick(text, via) {
   const rows = [];
-  Object.values(S.contacts).sort((a, b) => fullName(a).localeCompare(fullName(b))).forEach((c) => rows.push(["u:" + c.id, avatarEl(c, "av sm"), fullName(c)]));
+  Object.values(S.contacts).filter((c) => !c.vis).sort((a, b) => fullName(a).localeCompare(fullName(b))).forEach((c) => rows.push(["u:" + c.id, avatarEl(c, "av sm"), fullName(c)]));
   Object.values(S.groups).forEach((g) => rows.push(["g:" + g.id, avatarEl({ id: g.id, name: g.name }, "av sm"), g.name]));
   const send = async (cid) => { closeOverlay(); await sendMessage(cid, { k: "share", text: String(text).slice(0, 1000), via: clean(via, 60) }); toast("Publicación enviada."); };
   const ov = h("div", { class: "sk-ed" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: closeOverlay }, icon("close")), h("span", { class: "stc-n" }, "Enviar a")),
-    h("div", { class: "sk-body pick" }, rows.length ? rows.map(([cid, av, nm]) => h("button", { class: "pick-row", type: "button", onclick: () => send(cid) }, av, h("span", null, nm))) : h("p", { class: "hint" }, "Aún no tienes chats.")));
+    h("div", { class: "sk-body pk" }, rows.length ? rows.map(([cid, av, nm]) => h("button", { class: "pick-row", type: "button", onclick: () => send(cid) }, av, h("span", null, nm))) : h("p", { class: "hint" }, "Aún no tienes chats.")));
   openOverlay(ov);
 }
 function shareBubble(m, b) { b.append(h("div", { class: "shr" }, h("div", { class: "shr-h" }, icon("share"), "Publicación de " + (m.via || "alguien")), h("div", { class: "shr-t" }, linkify(m.text)))); b.classList.add("shb"); }
+
+/* ---------- perfil publico: cualquiera que abra tu perfil recibe lo marcado como Publico ---------- */
+const PQ = {};
+function preqSend(uid) { if (Date.now() - (PQ[uid] || 0) < 60000) return; PQ[uid] = Date.now(); sendRaw(uid, { k: "preq" }); }
+const PQR = {};
+function preqHandle(env, c) {
+  const u = env.from; if (Date.now() - (PQR[u] || 0) < 30000) return; PQR[u] = Date.now();
+  if (c.stranger && !S.chats["u:" + u] && !c.sharedProf && !c.vis) { c.vis = true; persist.contacts(); }
+  const areas = PRIV_AREAS.map((x) => x[0]).filter((a) => privAllows(a, u)); if (!areas.length) return;
+  sendRaw(u, profilePayload());
+  areas.forEach((a) => privSendAll(a, u));
+}
