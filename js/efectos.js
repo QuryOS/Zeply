@@ -1,0 +1,106 @@
+/* Efectos de perfil: petales, musica de perfil y compartir publicaciones */
+Object.assign(ICON, {
+  music: '<svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="6" r="2.5"/><circle cx="17" cy="18" r="2.5"/><path d="M8.3 10.8l6.4-3.6M8.3 13.2l6.4 3.6"/></svg>'
+});
+const pushProfile = () => Object.values(S.contacts).forEach((c) => { if (c.sharedProf) sendRaw(c.id, profilePayload()); });
+const validSong = (s) => s && typeof s.d === "string" && s.d.length > 0 && s.d.length < 500000 && /^audio\/(webm|ogg|mp4)$/.test(s.m) ? { n: clean(s.n, 40), m: s.m, d: s.d } : null;
+
+/* ---------- petales de cerezo ---------- */
+function petals(host, coverEl) {
+  if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const cv = h("canvas", { class: "pf-fx", "aria-hidden": "true" }); host.append(cv); const g = cv.getContext("2d");
+  let W = 0, H = 0;
+  const size = () => { const d = Math.min(2, devicePixelRatio || 1); W = host.clientWidth; H = coverEl.offsetHeight + 48; cv.style.height = H + "px"; cv.width = Math.round(W * d); cv.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0); };
+  size(); requestAnimationFrame(size); window.addEventListener("resize", size);
+  const cols = ["#ffd6e0", "#ffc2d1", "#ffaec4", "#ffe3ea"];
+  const mkp = (init) => ({ x: Math.random() * (W || 360), y: init ? Math.random() * (H || 220) : -12, r: 4 + Math.random() * 4, vy: 22 + Math.random() * 26, sw: 10 + Math.random() * 22, ph: Math.random() * 6.28, sp: 0.8 + Math.random() * 1.2, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 2.4, c: cols[(Math.random() * cols.length) | 0], a: 0.7 + Math.random() * 0.3 });
+  const ps = Array.from({ length: 22 }, () => mkp(true)); let last = performance.now();
+  const tick = (t) => {
+    if (!cv.isConnected || S.view !== "profile") { window.removeEventListener("resize", size); return; }
+    const dt = Math.min(0.05, (t - last) / 1000); last = t; g.clearRect(0, 0, W, H);
+    for (const p of ps) {
+      p.y += p.vy * dt; p.ph += p.sp * dt; p.rot += p.vr * dt; const x = p.x + Math.sin(p.ph) * p.sw;
+      if (p.y > H + 10) Object.assign(p, mkp(false), { x: Math.random() * W });
+      g.save(); g.translate(x, p.y); g.rotate(p.rot); g.globalAlpha = p.a; g.fillStyle = p.c; g.beginPath();
+      g.moveTo(0, -p.r); g.bezierCurveTo(p.r, -p.r * 0.9, p.r * 0.9, p.r * 0.7, 0, p.r); g.bezierCurveTo(-p.r * 0.9, p.r * 0.7, -p.r, -p.r * 0.9, 0, -p.r); g.fill(); g.restore();
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+/* ---------- musica de perfil ---------- */
+const PM = { uid: null, sig: "", a: null, url: "", on: false };
+function musicStop() { if (PM.a) { try { PM.a.pause(); } catch (e) {} URL.revokeObjectURL(PM.url); } PM.uid = null; PM.sig = ""; PM.a = null; PM.url = ""; PM.on = false; }
+function profMusic(c, mine, coverEl) {
+  const song = mine ? S.me.song : c.song, uid = mine ? S.me.id : c.id;
+  if (!song || S.me.musicSee === false) { musicStop(); return; }
+  const sig = uid + ":" + song.d.length + ":" + song.n;
+  const btn = h("button", { class: "pf-music", type: "button", "aria-label": "Música del perfil: " + (song.n || "") }, ico("music"));
+  const sync = () => btn.classList.toggle("off", !PM.on);
+  btn.onclick = (e) => { e.stopPropagation(); if (PM.a.paused) { PM.on = true; PM.a.play().catch(() => { PM.on = false; sync(); }); } else { PM.on = false; PM.a.pause(); } sync(); };
+  if (PM.sig !== sig) {
+    musicStop(); const url = URL.createObjectURL(new Blob([fromB64(song.d)], { type: song.m })), a = new Audio(url); a.loop = true; a.volume = 0.85;
+    Object.assign(PM, { uid, sig, a, url, on: true }); a.play().catch(() => { PM.on = false; sync(); });
+  }
+  sync(); coverEl.append(btn);
+}
+function songMenu() {
+  const it = [{ label: "Elegir canción", fn: songPick }];
+  if (S.me.song) it.push({ label: "Quitar canción", danger: true, confirm: true, fn: () => { S.me.song = null; persist.me(); pushProfile(); musicStop(); renderProfile(S.param); } });
+  sheet(it);
+}
+function songPick() {
+  const inp = h("input", { type: "file", accept: "audio/*", style: "display:none" }); document.body.append(inp);
+  inp.onchange = () => { const f = inp.files[0]; inp.remove(); if (f) songEditor(f); }; inp.click();
+}
+async function songEditor(file) {
+  const AC = window.AudioContext || window.webkitAudioContext; let ctx, buf;
+  try { ctx = new AC(); buf = await ctx.decodeAudioData(await file.arrayBuffer()); } catch (e) { toast("No pude leer ese audio."); return; }
+  const CLIP = 30, dur = buf.duration, len = Math.min(CLIP, dur), maxStart = Math.max(0, dur - len); let src = null, dead = false, busy = false;
+  const fmt = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  const rng = h("input", { type: "range", id: "song-start", min: 0, max: Math.floor(maxStart), step: 1, value: 0, "aria-label": "Inicio del fragmento" });
+  const lab = h("div", { class: "hint", id: "song-lab" }); const upd = () => { lab.textContent = "Desde " + fmt(+rng.value) + " hasta " + fmt(+rng.value + len); }; rng.oninput = () => { stopP(); upd(); }; upd();
+  const stopP = () => { if (src) { try { src.stop(); } catch (e) {} src = null; } prev.textContent = "Escuchar"; };
+  const prev = h("button", { class: "btn ghost", type: "button", onclick: () => { if (src) return stopP(); src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.onended = () => { src = null; prev.textContent = "Escuchar"; }; src.start(0, +rng.value, len); prev.textContent = "Detener"; } }, "Escuchar");
+  const bar = h("div", { class: "song-bar" }, h("i")); 
+  const ok = h("button", { class: "stc-save", type: "button", onclick: async () => {
+    if (busy) return; busy = true; stopP(); ok.disabled = true; bar.classList.add("on");
+    try {
+      const dest = ctx.createMediaStreamDestination(), s = ctx.createBufferSource(); s.buffer = buf; s.connect(dest);
+      const mt = window.MediaRecorder && MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
+      const mr = new MediaRecorder(dest.stream, mt ? { mimeType: mt, audioBitsPerSecond: 48000 } : { audioBitsPerSecond: 48000 }), ch = [];
+      mr.ondataavailable = (e) => e.data.size && ch.push(e.data);
+      const t0 = Date.now(), iv = setInterval(() => { bar.firstChild.style.transform = "scaleX(" + Math.min(1, (Date.now() - t0) / (len * 1000)) + ")"; }, 150);
+      const done = new Promise((r) => (mr.onstop = r)); mr.start(500); s.start(0, +rng.value, len); s.onended = () => setTimeout(() => mr.state !== "inactive" && mr.stop(), 150); await done; clearInterval(iv);
+      if (dead) return;
+      const blob = new Blob(ch, { type: mr.mimeType || "audio/webm" }), d = toB64(new Uint8Array(await blob.arrayBuffer()));
+      if (d.length >= 480000) { toast("El fragmento es demasiado pesado."); busy = false; ok.disabled = false; return; }
+      S.me.song = { n: clean(file.name.replace(/\.[^.]+$/, ""), 40) || "Canción", m: blob.type.split(";")[0] || "audio/webm", d }; persist.me(); pushProfile(); musicStop();
+      try { ctx.state !== "closed" && ctx.close().catch(() => {}); } catch (e) {} closeOverlay(); toast("Música del perfil lista."); if (S.view === "profile") renderProfile(S.param);
+    } catch (e) { toast("No pude preparar el audio."); busy = false; ok.disabled = false; bar.classList.remove("on"); }
+  } }, "Listo");
+  const ov = h("div", { class: "sk-ed" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: closeOverlay }, icon("close")), h("span", { class: "stc-n" }, "Música del perfil")),
+    h("div", { class: "sk-body pick" }, h("div", { class: "song-n" }, ico("music"), h("b", null, clean(file.name, 40))), h("div", { class: "hint" }, "Duración " + fmt(dur) + (dur > CLIP ? ". Se usan 30 segundos." : "")), rng, lab, prev, bar, ok));
+  openOverlay(ov, () => { dead = true; stopP(); try { ctx.state !== "closed" && ctx.close().catch(() => {}); } catch (e) {} });
+}
+
+/* ---------- compartir publicaciones ---------- */
+function sharePost(x, c) {
+  const via = x.via || fullName(c);
+  sheet([
+    { label: "Enviar a un chat", fn: () => sharePick(x.text, via) },
+    { label: "Publicar en mi perfil", fn: () => { if (pfAdd({ kind: "post", text: x.text, via })) { toast("Publicado en tu perfil."); } } }
+  ]);
+}
+function sharePick(text, via) {
+  const rows = [];
+  Object.values(S.contacts).sort((a, b) => fullName(a).localeCompare(fullName(b))).forEach((c) => rows.push(["u:" + c.id, avatarEl(c, "av sm"), fullName(c)]));
+  Object.values(S.groups).forEach((g) => rows.push(["g:" + g.id, avatarEl({ id: g.id, name: g.name }, "av sm"), g.name]));
+  const send = async (cid) => { closeOverlay(); await sendMessage(cid, { k: "share", text: String(text).slice(0, 1000), via: clean(via, 60) }); toast("Publicación enviada."); };
+  const ov = h("div", { class: "sk-ed" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: closeOverlay }, icon("close")), h("span", { class: "stc-n" }, "Enviar a")),
+    h("div", { class: "sk-body pick" }, rows.length ? rows.map(([cid, av, nm]) => h("button", { class: "pick-row", type: "button", onclick: () => send(cid) }, av, h("span", null, nm))) : h("p", { class: "hint" }, "Aún no tienes chats.")));
+  openOverlay(ov);
+}
+function shareBubble(m, b) { b.append(h("div", { class: "shr" }, h("div", { class: "shr-h" }, icon("share"), "Publicación de " + (m.via || "alguien")), h("div", { class: "shr-t" }, linkify(m.text)))); b.classList.add("shb"); }

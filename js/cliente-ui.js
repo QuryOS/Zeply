@@ -6,7 +6,7 @@ function show(v, dir) {
     const el = $("v-" + x), was = !el.hidden; el.hidden = x !== v;
     if (x === v && !was && prev) { el.classList.remove("in-fwd", "in-back"); void el.offsetWidth; el.classList.add(dir === "back" ? "in-back" : "in-fwd"); }
   });
-  S.view = v;
+  S.view = v; if (v !== "profile" && typeof musicStop === "function") musicStop();
 }
 function render(v, p, dir) {
   S.param = p == null ? null : p; show(v, dir);
@@ -64,8 +64,8 @@ function headerCard(P, edit, onChange) {
   const cover = h("div", { class: "cover" }); if (P.cover) cover.style.backgroundImage = 'url("' + P.cover + '")';
   const av = avatarEl(P, "av pavatar");
   if (edit) {
-    cover.append(h("button", { type: "button", class: "pick", onclick: () => pickImage(async (f) => { try { const r = await resizeImage(f, 0, 0.6, { w: 640, h: 240 }); onChange("cover", r.dataUrl); cover.style.backgroundImage = 'url("' + r.dataUrl + '")'; } catch (e) { toast("No se pudo leer la imagen."); } }) }, "Cambiar portada"));
-    av.style.cursor = "pointer"; av.onclick = () => pickImage(async (f) => { try { const r = await resizeImage(f, 0, 0.7, { w: 96, h: 96 }); onChange("avatar", r.dataUrl); av.style.background = ""; av.textContent = ""; av.style.backgroundImage = 'url("' + r.dataUrl + '")'; } catch (e) { toast("No se pudo leer la imagen."); } });
+    cover.append(h("button", { type: "button", class: "pick", onclick: () => pickImage(async (f) => { const d = await cropImage(f, { aspect: 16 / 7, out: [1280, 560], q: 0.86, max: 330000, title: "Encuadre de la portada" }); if (!d) return; onChange("cover", d); cover.style.backgroundImage = 'url("' + d + '")'; }) }, "Cambiar portada"));
+    av.style.cursor = "pointer"; av.onclick = () => pickImage(async (f) => { const d = await cropImage(f, { aspect: 1, out: [640, 640], q: 0.88, max: 240000, round: true, title: "Encuadre de la foto" }); if (!d) return; const t = await thumbOf(d, 96, 0.72); onChange("avatar", t); onChange("avatarHd", d); av.style.background = ""; av.textContent = ""; av.style.backgroundImage = 'url("' + d + '")'; });
   }
   return h("div", null, cover, av);
 }
@@ -87,7 +87,7 @@ function renderAuth() {
     btn.disabled = true; btn.textContent = "Creando cuenta…"; err.hidden = true;
     try {
       const idn = await genIdentity(), code = slug(room.value);
-      S.me = { id: idn.id, name: clean(D.name, 30), surname: clean(D.surname, 30), avatar: D.avatar, cover: D.cover, birth: clean(D.birth, 12), city: clean(D.city, 40), bio: clean(D.bio, 300), room: code, pubEnc: idn.pubEnc, pubSig: idn.pubSig, number: "", created: Date.now() };
+      S.me = { id: idn.id, name: clean(D.name, 30), surname: clean(D.surname, 30), avatar: D.avatar, avatarHd: D.avatarHd || "", cover: D.cover, birth: clean(D.birth, 12), city: clean(D.city, 40), bio: clean(D.bio, 300), room: code, pubEnc: idn.pubEnc, pubSig: idn.pubSig, number: "", created: Date.now() };
       S.keys = idn.keys; S.room = code; await KV.set("keys", idn.keys); await persist.me(); startNet();
       for (let i = 0; i < 80 && !S.me.number; i++) await sleep(250);
       if (!S.me.number) throw new Error("sin servidor");
@@ -170,6 +170,8 @@ function bubble(m, cid) {
     videoBubble(m, b);
   } else if (m.k === "loc") {
     locBubble(m, b);
+  } else if (m.k === "share") {
+    shareBubble(m, b);
   } else if (m.k === "sticker") {
     stkBubble(m, b);
   } else if (m.k === "voice") {
@@ -308,17 +310,17 @@ function renderSearch() {
 /* ---------- grupos ---------- */
 function renderGroup(p) {
   const v = $("v-group"); v.textContent = ""; const adding = p && p.add, sel = new Set();
-  const name = h("input", { type: "text", placeholder: "Nombre del grupo", maxlength: 40, style: "flex:1;min-width:0;border:0;outline:0;background:var(--panel);border-radius:20px;padding:10px 14px" });
+  const name = h("input", { type: "text", id: "g-name", placeholder: "Nombre del grupo", maxlength: 40, "aria-label": "Nombre del grupo", class: "g-name" });
   const existing = adding ? S.groups[p.add].members.map((m) => m.id) : [];
   const cands = Object.values(S.contacts).filter((c) => !existing.includes(c.id)).sort((a, b) => fullName(a).localeCompare(fullName(b)));
-  const btn = h("button", { class: "btn", style: "margin:12px 16px;width:auto", disabled: true }, adding ? "Añadir" : "Crear grupo");
+  const btn = h("button", { class: "btn", style: "margin:12px 16px;width:auto" }, adding ? "Añadir" : "Crear grupo");
   const list = h("div", { class: "scroll" });
-  const upd = () => { btn.disabled = !sel.size || (!adding && !clean(name.value)); };
+  const upd = () => { btn.classList.toggle("dim", !sel.size || (!adding && !clean(name.value))); btn.textContent = (adding ? "Añadir" : "Crear grupo") + (sel.size ? " (" + sel.size + ")" : ""); };
   name.oninput = upd;
   if (!cands.length) list.append(h("div", { class: "empty" }, "Primero busca y habla con alguien para tenerlo como contacto."));
   cands.forEach((c) => { const chk = h("span", { class: "chk" }, ico("check")); list.append(h("button", { class: "row", onclick: () => { if (sel.has(c.id)) sel.delete(c.id); else sel.add(c.id); chk.classList.toggle("on", sel.has(c.id)); upd(); } }, avatarEl(c, "av"), h("div", { class: "mid" }, h("div", { class: "t" }, fullName(c)), h("div", { class: "s" }, c.number || "")), chk)); });
-  btn.onclick = async () => { btn.disabled = true; if (adding) { await addMembers(p.add, [...sel]); history.back(); } else { const gid = await createGroup(clean(name.value, 40), [...sel]); history.replaceState({ v: "chat", p: "g:" + gid }, ""); render("chat", "g:" + gid); } };
-  v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), adding ? h("h1", null, "Añadir miembros") : name), list, btn);
+  btn.onclick = async () => { if (!adding && !clean(name.value)) { toast("Ponle un nombre al grupo."); name.focus(); return; } if (!sel.size) { toast("Elige al menos una persona."); return; } btn.disabled = true; if (adding) { await addMembers(p.add, [...sel]); history.back(); } else { const gid = await createGroup(clean(name.value, 40), [...sel]); history.replaceState({ v: "chat", p: "g:" + gid }, ""); render("chat", "g:" + gid); } };
+  v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), h("h1", null, adding ? "Añadir miembros" : "Nuevo grupo")), adding ? null : h("div", { class: "g-namebox" }, name), list, btn);
   if (!adding) name.focus();
 }
 async function createGroup(name, ids) {
@@ -369,7 +371,7 @@ function renderProfile(p) {
   const save = h("button", { class: "btn" }, "Guardar cambios");
   save.onclick = () => {
     if (!clean(D.name) || !clean(D.surname)) { toast("Nombre y apellido no pueden quedar vacíos."); return; }
-    Object.assign(S.me, { name: clean(D.name, 30), surname: clean(D.surname, 30), avatar: D.avatar || "", cover: D.cover || "", birth: clean(D.birth, 12), city: clean(D.city, 40), work: clean(D.work, 60), school: clean(D.school, 60), bio: clean(D.bio, 300) });
+    Object.assign(S.me, { name: clean(D.name, 30), surname: clean(D.surname, 30), avatar: D.avatar || "", avatarHd: D.avatarHd || "", cover: D.cover || "", birth: clean(D.birth, 12), city: clean(D.city, 40), work: clean(D.work, 60), school: clean(D.school, 60), bio: clean(D.bio, 300) });
     persist.me(); hubSend({ t: "upd", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar });
     Object.values(S.contacts).forEach((c) => { if (c.sharedProf) sendRaw(c.id, profilePayload()); }); toast("Perfil guardado");
   };

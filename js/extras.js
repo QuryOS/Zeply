@@ -88,7 +88,7 @@ async function sendVideoFile(cid, file, tmp) {
 }
 
 /* ---------- ultimo mensaje de un chat ---------- */
-function icOf(m) { return m.k === "img" ? "image" : m.k === "file" ? "file" : m.k === "voice" ? "mic" : m.k === "loc" ? "pin" : m.k === "video" ? "video" : m.k === "call" ? (m.video ? "video" : "phone") : m.k === "sticker" ? "sticker" : ""; }
+function icOf(m) { return m.k === "img" ? "image" : m.k === "file" ? "file" : m.k === "voice" ? "mic" : m.k === "loc" ? "pin" : m.k === "share" ? "share" : m.k === "video" ? "video" : m.k === "call" ? (m.video ? "video" : "phone") : m.k === "sticker" ? "sticker" : ""; }
 function fixChat(cid) {
   const ch = S.chats[cid]; if (!ch) return;
   const list = getMsgs(cid), lm = list.slice().reverse().find((x) => x.k !== "sys");

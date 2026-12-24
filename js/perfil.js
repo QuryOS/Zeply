@@ -3,7 +3,7 @@ const PF = { mine: [], from: {} };
 const PF_MAX = { img: 9, vid: 3, post: 50 };
 const pfSave = () => KV.set("pf", { mine: PF.mine, from: PF.from });
 async function pfLoad() { const d = (await KV.get("pf")) || {}; PF.mine = d.mine || []; PF.from = d.from || {}; }
-const pfPayload = (it) => ({ k: "pitem", id: it.id, kind: it.kind, ts: it.ts, mime: it.mime, data: it.data, poster: it.poster || "", dur: it.dur || 0, text: it.text || "" });
+const pfPayload = (it) => ({ k: "pitem", id: it.id, kind: it.kind, ts: it.ts, mime: it.mime, data: it.data, poster: it.poster || "", dur: it.dur || 0, text: it.text || "", via: it.via || "" });
 const pfTargets = (kind) => privTargets(pfArea(kind));
 function pfAdd(it) {
   const n = PF.mine.filter((x) => x.kind === it.kind).length;
@@ -19,7 +19,7 @@ function pfHandle(env, p) {
   if (p.kind === "post") {
     if (typeof p.id !== "string" || p.id.length > 40) return;
     const a = (PF.from[u] = PF.from[u] || []); if (a.some((x) => x.id === p.id)) return;
-    a.push({ id: p.id, ts: Math.min(+p.ts || Date.now(), Date.now()), kind: "post", text: String(p.text || "").slice(0, 1000) });
+    a.push({ id: p.id, ts: Math.min(+p.ts || Date.now(), Date.now()), kind: "post", text: String(p.text || "").slice(0, 1000), via: clean(p.via, 60) });
     const ps = a.filter((x) => x.kind === "post"); if (ps.length > PF_MAX.post) { const old = ps.sort((x, y) => x.ts - y.ts)[0]; PF.from[u] = a.filter((x) => x !== old); }
     pfSave(); if (S.view === "profile") renderProfile(S.param); return;
   }
@@ -107,19 +107,19 @@ function profileFB(c, mine) {
   const v = $("v-profile"); v.textContent = "";
   const items = (mine ? PF.mine : PF.from[c.id] || []).slice().sort((a, b) => a.ts - b.ts);
   const photos = items.filter((x) => x.kind === "img"), vids = items.filter((x) => x.kind === "vid"), posts = items.filter((x) => x.kind === "post").reverse();
-  const cover = h("div", { class: "pf-cover" }); if (c.cover) cover.style.backgroundImage = 'url("' + c.cover + '")'; else cover.style.background = "linear-gradient(135deg," + colorOf(c.id || c.name) + ", #2b7de9)";
+  const cover = h("div", { class: "pf-cover" }); if (c.cover) { cover.style.backgroundImage = 'url("' + c.cover + '")'; cover.style.cursor = "pointer"; cover.onclick = () => lightbox(c.cover); } else cover.style.background = "linear-gradient(135deg," + colorOf(c.id || c.name) + ", #2b7de9)";
   const back = h("button", { class: "pf-back", "aria-label": "Volver", onclick: back_ }, ico("back"));
-  const av = avatarEl(c, "av pf-av"); if (c.avatar) { av.style.cursor = "pointer"; av.onclick = () => lightbox(c.avatar); }
+  const bigAv = c.avatarHd || c.avatar, av = avatarEl(Object.assign({}, c, { avatar: bigAv }), "av pf-av"); if (bigAv) { av.style.cursor = "pointer"; av.onclick = () => lightbox(bigAv); }
   const acts = h("div", { class: "pf-acts" });
-  if (mine) acts.append(h("button", { class: "btn", onclick: () => go("profile", { t: "edit" }) }, ico("pen"), "Editar perfil"));
+  if (mine) acts.append(h("button", { class: "btn", onclick: () => go("profile", { t: "edit" }) }, ico("pen"), "Editar perfil"), h("button", { class: "btn ghost sq", "aria-label": "Música del perfil", onclick: songMenu }, ico("music")));
   else acts.append(h("button", { class: "btn", onclick: () => { ensureChat("u:" + c.id); go("chat", "u:" + c.id); } }, ico("send"), "Mensaje"), h("button", { class: "btn ghost sq", "aria-label": "Llamar", onclick: () => startCall(c.id, false) }, ico("phone")), h("button", { class: "btn ghost sq", "aria-label": "Videollamada", onclick: () => startCall(c.id, true) }, ico("video")));
   const row = (ic, t, b) => h("div", { class: "pf-row" }, ico(ic), h("span", null, t, b ? h("b", null, " " + b) : null));
   const info = [c.city ? row("pin", "Vive en", c.city) : null, c.work ? row("work", "Trabaja en", c.work) : null, c.school ? row("school", "Estudió en", c.school) : null, c.birth ? row("cake", "Cumpleaños", fmtBirth(c.birth)) : null, c.number ? row("phone", "Número", c.number) : null].filter(Boolean);
   const sec = (title, count, body) => h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, title), count ? h("span", null, count) : null), body);
   const tilePhoto = (x) => { const src = "data:" + x.mime + ";base64," + x.data; return h("div", { class: "pf-ph" }, h("img", { src, alt: "Foto", loading: "lazy", onclick: () => lightbox(src) }), heartBtn(x, c.id, mine), mine ? h("button", { class: "pf-x", "aria-label": "Quitar foto", onclick: () => sheet([{ label: "Quitar esta foto", danger: true, confirm: true, fn: () => { pfDel(x.id); renderProfile(S.param); } }]) }, ico("trash")) : null); };
   const tileVid = (x) => h("div", { class: "pf-vd" }, h("img", { src: "data:image/jpeg;base64," + x.poster, alt: "Video", onclick: () => pfPlay(x) }), h("span", { class: "pf-play" }, ico("play")), h("small", null, Voice.fmt(x.dur)), heartBtn(x, c.id, mine), mine ? h("button", { class: "pf-x", "aria-label": "Quitar video", onclick: () => sheet([{ label: "Quitar este video", danger: true, confirm: true, fn: () => { pfDel(x.id); renderProfile(S.param); } }]) }, ico("trash")) : null);
-  const postCard = (x) => h("div", { class: "pf-post" }, h("div", { class: "pf-post-t" }, linkify(x.text)),
-    h("div", { class: "pf-post-f" }, h("span", { class: "hint" }, fmtDay(x.ts) + " · " + fmtHM(x.ts)), h("span", { class: "sp" }), heartBtn(x, c.id, mine),
+  const postCard = (x) => h("div", { class: "pf-post" }, x.via ? h("div", { class: "pf-via" }, icon("share"), "Compartido de " + x.via) : null, h("div", { class: "pf-post-t" }, linkify(x.text)),
+    h("div", { class: "pf-post-f" }, h("span", { class: "hint" }, fmtDay(x.ts) + " · " + fmtHM(x.ts)), h("span", { class: "sp" }), heartBtn(x, c.id, mine), !mine && c.shareOk !== false ? h("button", { class: "ib sm", "aria-label": "Compartir publicación", onclick: () => sharePost(x, c) }, icon("share")) : null,
       mine ? h("button", { class: "ib sm", "aria-label": "Borrar publicación", onclick: () => sheet([{ label: "Borrar esta publicación", danger: true, confirm: true, fn: () => { pfDel(x.id); renderProfile(S.param); } }]) }, icon("trash")) : null));
   const composeBox = () => { const ta = h("textarea", { class: "pf-ta", rows: 2, maxlength: 1000, placeholder: "¿Qué estás pensando?", "aria-label": "Nueva publicación" });
     return h("div", { class: "pf-compose" }, ta, h("button", { class: "btn sm", onclick: () => { const t = ta.value.trim(); if (t && pfAdd({ kind: "post", text: t.slice(0, 1000) })) renderProfile(S.param); } }, "Publicar")); };
@@ -132,6 +132,8 @@ function profileFB(c, mine) {
     photos.length || mine ? sec("Fotos destacadas", photos.length ? String(photos.length) : "", photoGrid) : null,
     vids.length || mine ? sec("Videos", vids.length ? String(vids.length) : "", vidRow) : null,
     null));
+  profMusic(c, mine, cover);
+  if ((mine ? S.me.fxOn !== false : c.fx !== false) && S.me.fxSee !== false) petals(v.querySelector(".scroll.pf"), cover);
 }
 const back_ = () => back();
 function pfPlay(x) {

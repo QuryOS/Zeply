@@ -42,15 +42,20 @@ const HOWTO = [
   ["Stickers", "Crea stickers con una foto, un GIF o un video. En los videos eliges de dónde a dónde se corta (hasta 6 segundos), el marco y la esquina de la bocina. El sonido solo suena al tocar la bocina. Mantén presionado un sticker recibido para guardarlo."],
   ["Estados", "Duran 24 horas. Quien los ve puede darles corazón y solo tú lo sabes."],
   ["Tu perfil", "Puedes tener hasta 9 fotos destacadas, 3 videos y todas las publicaciones de texto que quieras. Los videos se reducen a 480p y 12 segundos. Lo que publicas lo ven los contactos que elijas en Privacidad."],
+  ["Pétalos y música", "En tu perfil puedes poner una canción de 30 segundos y pétalos de cerezo. Quien entra a tu perfil la escucha sola y puede silenciarla con el botón de la nota. Todo se activa o desactiva en Efectos y música."],
+  ["Compartir publicaciones", "Las publicaciones de texto de otros se pueden compartir a un chat o a tu perfil. Si no quieres que compartan las tuyas, apágalo en Efectos y música. No impide que alguien copie el texto."],
   ["Llamadas", "Toca el teléfono o la cámara en el chat. Con Atrás o con el botón de minimizar sigues en la llamada y una barra verde te permite volver."]
 ];
 function renderSettings() {
   const v = $("v-settings"), keep = v.querySelector(".scroll") ? v.querySelector(".scroll").scrollTop : 0; v.textContent = "";
   const row = (label, val, fn) => h("button", { class: "set-row", onclick: fn }, h("span", null, label), h("small", null, val), ico("next"));
   const priv = PRIV_AREAS.map(([a, t]) => row(t, privLabel(a), () => privMenu(a, t)));
+  const tog = (label, key, dflt, after) => { const sw = h("span", { class: "sw" + ((S.me[key] === undefined ? dflt : S.me[key]) ? " on" : "") }, h("i")); return h("button", { class: "set-row", type: "button", role: "switch", onclick: () => { S.me[key] = !(S.me[key] === undefined ? dflt : S.me[key]); persist.me(); sw.classList.toggle("on", S.me[key]); after && after(); } }, h("span", null, label), sw); };
+  const fx = [tog("Pétalos en mi perfil", "fxOn", true, pushProfile), tog("Ver pétalos en otros perfiles", "fxSee", true), tog("Escuchar la música de los perfiles", "musicSee", true, () => { if (S.me.musicSee === false) musicStop(); }), tog("Permitir que compartan mis publicaciones", "shareOk", true, pushProfile)];
   const how = HOWTO.map(([t, d]) => h("details", { class: "howto" }, h("summary", null, t), h("p", null, d)));
   v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), h("h1", null, "Ajustes")),
     h("div", { class: "scroll set" }, h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Privacidad")), h("div", { class: "set-list" }, priv)),
+      h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Efectos y música")), h("div", { class: "set-list" }, fx)),
       h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Cómo usar la aplicación")), how)));
   v.querySelector(".scroll").scrollTop = keep;
 }
