@@ -9,7 +9,7 @@ const validSong = (s) => s && typeof s.d === "string" && s.d.length > 0 && s.d.l
 /* ---------- petales de cerezo ---------- */
 const FXI = {};
 const fxImg = (n) => { if (!FXI[n]) { const i = new Image(); i.src = "icons/fx/" + n + ".png"; FXI[n] = i; } return FXI[n]; };
-const FX_STYLES = { rosa: { n: "Flores rosadas", img: "flor-rosa", rama: true }, roja: { n: "Flores rojas", img: "flor-roja" }, hoja: { n: "Hojas de otoño", img: "hoja" }, petalo: { n: "Pétalos suaves" } };
+const FX_STYLES = { rosa: { n: "Flores rosadas", img: "flor-rosa" }, roja: { n: "Flores rojas", img: "flor-roja" }, hoja: { n: "Hojas de otoño", img: "hoja" }, petalo: { n: "Pétalos suaves" } };
 const fxStyleOf = (v) => (FX_STYLES[v] ? v : "rosa");
 function petals(host, coverEl, style) {
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
