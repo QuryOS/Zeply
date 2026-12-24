@@ -64,8 +64,10 @@ function headerCard(P, edit, onChange) {
   const cover = h("div", { class: "cover" }); if (P.cover) cover.style.backgroundImage = 'url("' + P.cover + '")';
   const av = avatarEl(P, "av pavatar");
   if (edit) {
-    cover.append(h("button", { type: "button", class: "pick", onclick: () => pickImage(async (f) => { const d = await cropImage(f, { aspect: 16 / 7, out: [1280, 560], q: 0.86, max: 330000, title: "Encuadre de la portada" }); if (!d) return; onChange("cover", d); cover.style.backgroundImage = 'url("' + d + '")'; }) }, "Cambiar portada"));
-    av.style.cursor = "pointer"; av.onclick = () => pickImage(async (f) => { const d = await cropImage(f, { aspect: 1, out: [640, 640], q: 0.88, max: 240000, round: true, title: "Encuadre de la foto" }); if (!d) return; const t = await thumbOf(d, 96, 0.72); onChange("avatar", t); onChange("avatarHd", d); av.style.background = ""; av.textContent = ""; av.style.backgroundImage = 'url("' + d + '")'; });
+    const chCover = () => pickImage(async (f) => { const d = await cropImage(f, { aspect: 16 / 7, out: [1280, 560], q: 0.86, max: 330000, title: "Encuadre de la portada" }); if (!d) return; onChange("cover", d); cover.style.backgroundImage = 'url("' + d + '")'; });
+    cover.append(h("button", { type: "button", class: "pick", onclick: () => (P.cover ? sheet([{ label: "Ver portada", fn: () => lightbox(P.cover) }, { label: "Cambiar portada", fn: chCover }]) : chCover()) }, "Portada"));
+    const chAv = () => pickImage(async (f) => { const d = await cropImage(f, { aspect: 1, out: [640, 640], q: 0.88, max: 240000, round: true, title: "Encuadre de la foto" }); if (!d) return; const t = await thumbOf(d, 96, 0.72); onChange("avatar", t); onChange("avatarHd", d); av.style.background = ""; av.textContent = ""; av.style.backgroundImage = 'url("' + d + '")'; });
+    av.style.cursor = "pointer"; av.onclick = () => (P.avatarHd || P.avatar ? sheet([{ label: "Ver foto", fn: () => lightbox(P.avatarHd || P.avatar) }, { label: "Cambiar foto", fn: chAv }]) : chAv());
   }
   return h("div", null, cover, av);
 }
@@ -350,7 +352,7 @@ function renderProfile(p) {
   const bar = (t) => h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), h("h1", null, t));
   if (p.t === "u") {
     const c = S.contacts[p.id]; if (!c) return back();
-    preqSend(c.id);
+    preqSend(c.id); pubFetch(c.id);
     return profileFB(c, false);
     v.append(bar("Perfil"), h("div", { class: "scroll" }, headerCard(c, false), h("div", { class: "form" }, h("div", null, h("h2", { style: "margin:0" }, fullName(c)), h("div", { class: "hint" }, c.number || "")),
       h("div", { class: "panel" }, infoRow("Ciudad", c.city), infoRow("Nacimiento", c.birth), c.bio ? h("div", null, c.bio) : null, !c.city && !c.birth && !c.bio ? h("span", { class: "hint" }, "No ha compartido más datos.") : null),
@@ -375,7 +377,7 @@ function renderProfile(p) {
     if (!clean(D.name) || !clean(D.surname)) { toast("Nombre y apellido no pueden quedar vacíos."); return; }
     Object.assign(S.me, { name: clean(D.name, 30), surname: clean(D.surname, 30), avatar: D.avatar || "", avatarHd: D.avatarHd || "", cover: D.cover || "", birth: clean(D.birth, 12), city: clean(D.city, 40), work: clean(D.work, 60), school: clean(D.school, 60), bio: clean(D.bio, 300) });
     persist.me(); hubSend({ t: "upd", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar });
-    Object.values(S.contacts).forEach((c) => { if (c.sharedProf) sendRaw(c.id, profilePayload()); }); toast("Perfil guardado");
+    Object.values(S.contacts).forEach((c) => { if (c.sharedProf) sendRaw(c.id, profilePayload()); }); pubSyncSoon(); toast("Perfil guardado");
   };
   v.append(bar("Editar perfil"), h("div", { class: "scroll" }, headerCard(D, true, (k, val) => (D[k] = val)), h("div", { class: "form" },
     h("div", { class: "panel" }, h("div", { class: "kv" }, h("span", { class: "hint" }, "Tu número"), h("b", { class: "mono" }, m.number || "—")), h("div", { class: "kv" }, h("span", { class: "hint" }, "Servidor"), S.hubOk ? signal(3, "Conectado") : signal(0, "Sin conexión")), h("p", { class: "hint", style: "margin:0" }, "Con tu número o tu nombre te encuentran en el buscador.")),

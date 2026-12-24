@@ -206,3 +206,33 @@ function sunBtn(x, owner, mine) {
   return b;
 }
 function reacts(x, owner, mine) { const a = heartBtn(x, owner, mine), b = sunBtn(x, owner, mine); return a || b ? h("div", { class: "rx" }, a, b) : null; }
+
+/* ---------- perfil publico alojado en el servidor: se ve aunque yo no este conectado ---------- */
+const hashS = (s) => { let x = 5381; for (let i = 0; i < s.length; i++) x = ((x << 5) + x + s.charCodeAt(i)) | 0; return s.length + ":" + x; };
+function pubBundle() {
+  const areas = PRIV_AREAS.map((x) => x[0]).filter(privPublic); if (!areas.length) return null;
+  const items = PF.mine.filter((x) => privPublic(pfArea(x.kind))).map(pfPayload), prof = profilePayload();
+  const size = () => JSON.stringify({ prof, items }).length;
+  if (size() > 3200000) prof.song = null; if (size() > 3200000) { for (let i = items.length - 1; i >= 0 && size() > 3200000; i--) if (items[i].kind === "vid") items.splice(i, 1); }
+  return { ts: Date.now(), prof, items };
+}
+let pubT = 0;
+function pubSyncSoon(force) { clearTimeout(pubT); pubT = setTimeout(() => pubSync(force), 2500); }
+function pubSync(force) {
+  if (!S.me || !S.hubOk) return; const b = pubBundle(), sig = b ? hashS(JSON.stringify({ p: b.prof, i: b.items })) : "none";
+  if (!force && S.me.pubSig === sig) return;
+  if (b) hubSend({ t: "pubput", b }); else hubSend({ t: "pubdel" });
+  S.me.pubSig = sig; persist.me();
+}
+async function pubInit() { const l = await hubReq({ t: "pubget", id: S.me.id }); const has = Array.isArray(l) && l[0]; const b = pubBundle(); if (b && !has) pubSync(true); else if (!b && has) pubSync(true); else pubSync(false); }
+const PUBF = {};
+async function pubFetch(uid) {
+  if (Date.now() - (PUBF[uid] || 0) < 45000 || !S.hubOk) return; PUBF[uid] = Date.now();
+  const l = await hubReq({ t: "pubget", id: uid }), b = Array.isArray(l) ? l[0] : null; if (!S.contacts[uid]) return;
+  const old = PF.from[uid] || [];
+  if (!b || !b.prof || !Array.isArray(b.items)) { if (old.some((x) => x.pub)) { PF.from[uid] = old.filter((x) => !x.pub); pfSave(); if (S.view === "profile" && S.param && S.param.id === uid) renderProfile(S.param); } return; }
+  const ids = new Set(b.items.slice(0, 70).map((x) => x && x.id)), rv = S.view; PF.batch = true; S.view = "_";
+  try { applyProf(uid, b.prof); PF.from[uid] = (PF.from[uid] || []).filter((x) => !x.pub || ids.has(x.id)); b.items.slice(0, 70).forEach((p) => { if (p && p.k === "pitem") pfHandle({ from: uid }, p); }); (PF.from[uid] || []).forEach((x) => { if (ids.has(x.id)) x.pub = 1; }); }
+  finally { PF.batch = false; S.view = rv; }
+  pfSave(); if (S.view === "profile" && S.param && S.param.id === uid) renderProfile(S.param);
+}

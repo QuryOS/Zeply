@@ -1,7 +1,7 @@
 /* Perfil estilo Facebook: portada, biografia, datos, fotos destacadas y videos. Todo se queda en cada telefono; se envia cifrado a tus contactos. */
 const PF = { mine: [], from: {} };
 const PF_MAX = { img: 9, vid: 3, post: 50 };
-const pfSave = () => KV.set("pf", { mine: PF.mine, from: PF.from });
+const pfSave = () => { if (PF.batch) return; KV.set("pf", { mine: PF.mine, from: PF.from }); if (typeof pubSyncSoon === "function") pubSyncSoon(); };
 async function pfLoad() { const d = (await KV.get("pf")) || {}; PF.mine = d.mine || []; PF.from = d.from || {}; }
 const pfPayload = (it) => ({ k: "pitem", id: it.id, kind: it.kind, ts: it.ts, mime: it.mime, data: it.data, poster: it.poster || "", dur: it.dur || 0, text: it.text || "", via: it.via || "" });
 const pfTargets = (kind) => privTargets(pfArea(kind));

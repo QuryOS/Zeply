@@ -124,6 +124,9 @@ async function handle(conn, d) {
     send(conn, { t: "users", rid: d.rid, list: ids.map((i) => users[i]).filter((u) => u && !u.banned).map(card) }); return;
   }
   if (d.t === "presence") { const ids = Array.isArray(d.ids) ? d.ids.slice(0, 60) : []; send(conn, { t: "presence", rid: d.rid, list: ids.filter((i) => { const c = online[i], u = users[i]; return c && u && !u.hide && !(c._m && c._m.away); }) }); return; }
+  if (d.t === "pubput") { const s = d.b ? JSON.stringify(d.b) : ""; if (!s || s.length > 3300000) return; pubs[m.id] = d.b; KV.set("pub:" + m.id, d.b); return; }
+  if (d.t === "pubdel") { pubs[m.id] = null; KV.set("pub:" + m.id, null); return; }
+  if (d.t === "pubget") { const id = String(d.id || "").slice(0, 40); (async () => { let b = pubs[id]; if (b === undefined) { b = (await KV.get("pub:" + id)) || null; pubs[id] = b; } send(conn, { t: "pubget", rid: d.rid, list: b ? [b] : [] }); })(); return; }
   if (d.t === "vis") { me.hide = !!d.hide; saveUsers(); return; }
   if (d.t === "away") { m.away = !!d.v; return; }
   if (d.t === "ack") {
@@ -235,6 +238,7 @@ function pushWhy(st, j) {
   if (st === 413 || st === 429) return "Demasiados avisos seguidos (" + st + "). Se reintenta solo.";
   return "Respuesta " + st + " del servicio de avisos." + d;
 }
+const pubs = {};
 const pushStat = { sent: 0, fail: 0, last: null };
 function paintPush() {
   const p = cfg.push || {}, n = Object.values(users).filter((u) => u.push).length;

@@ -204,11 +204,11 @@ async function hubData(c, d) {
       clearTimeout(c._timer); S.hubOk = true; S.hubBusy = false; S.lastPong = Date.now(); if (d.ttlH) S.ttlH = d.ttlH;
       if (d.number && S.me.number !== d.number) { S.me.number = d.number; persist.me(); }
       if (d.vapid) S.vapid = d.vapid; else S.vapid = "";
-      hubSend({ t: "vis", hide: S.me.showOnline === false }); hubSend({ t: "away", v: document.hidden ? 1 : 0 }); presPoll();
+      hubSend({ t: "vis", hide: S.me.showOnline === false }); hubSend({ t: "away", v: document.hidden ? 1 : 0 }); presPoll(); pubInit();
       syncPush(false); refreshUI(); flush(); break;
     case "msg": { const ok = await enqueueEnv(d.env, "hub"); if (ok) hubSend({ t: "ack", ids: [d.env.id] }); break; }
     case "sent": onSent(d.id); break;
-    case "results": case "users": case "presence": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
+    case "results": case "users": case "presence": case "pubget": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
     case "expired": for (const cid of Object.keys(S.chats)) { let ch = false; getMsgs(cid).forEach((m) => { if (m.mine && d.ids.includes(m.id) && !Object.keys(m.rc || {}).length) { m.st = "fail"; ch = true; } }); if (ch) persist.msgs(cid); } refreshUI(); break;
     case "pong": S.lastPong = Date.now(); break;
     case "err": if (d.code === "banned") { fatal("El administrador bloqueó esta cuenta."); } else if (d.code === "exists") { fatal("Esta cuenta ya existe en el servidor con otras claves."); } break;
@@ -293,13 +293,7 @@ async function applyPayload(env, c, p) {
     if (ch) { persist.msgs(rc); refreshUI(); } return;
   }
   if (p.k === "typing") { S.typing[cid] = { who: env.from, until: Date.now() + 5000 }; refreshHeader(); setTimeout(refreshHeader, 5200); return; }
-  if (p.k === "prof") {
-    if (S.contacts[env.from]) {
-      Object.assign(S.contacts[env.from], { name: clean(p.name, 30) || c.name, surname: clean(p.surname, 30) || c.surname, cover: String(p.cover || "").length < 400000 ? p.cover || "" : "", avatarHd: String(p.avatarHd || "").length < 300000 ? p.avatarHd || "" : "", birth: clean(p.birth, 12), city: clean(p.city, 40), work: clean(p.work, 60), school: clean(p.school, 60), bio: clean(p.bio, 300), fx: p.fx !== false, fxs: fxStyleOf(p.fxs), shareOk: p.share !== false, song: validSong(p.song) });
-      if (String(p.avatar || "").length < 20000) S.contacts[env.from].avatar = p.avatar || "";
-      persist.contacts(); refreshUI(); if (S.view === "profile" && S.param && S.param.id === env.from) renderProfile(S.param);
-    } return;
-  }
+  if (p.k === "prof") { applyProf(env.from, p); return; }
   if (p.k === "ginv") {
     const g = p.g; if (!g || typeof g.id !== "string" || !g.key || !Array.isArray(g.members) || g.members.length > 100) return;
     if (!g.members.some((m) => m.id === S.me.id)) return;
@@ -314,6 +308,12 @@ async function applyPayload(env, c, p) {
     const g = S.groups[p.g]; if (!g) return;
     g.members = g.members.filter((m) => m.id !== env.from); persist.groups(); sysMsg("g:" + p.g, fullName(c) + " salió del grupo"); refreshUI();
   }
+}
+function applyProf(uid, p) {
+  const c = S.contacts[uid]; if (!c) return;
+  Object.assign(c, { name: clean(p.name, 30) || c.name, surname: clean(p.surname, 30) || c.surname, cover: String(p.cover || "").length < 400000 ? p.cover || "" : "", avatarHd: String(p.avatarHd || "").length < 300000 ? p.avatarHd || "" : "", birth: clean(p.birth, 12), city: clean(p.city, 40), work: clean(p.work, 60), school: clean(p.school, 60), bio: clean(p.bio, 300), fx: p.fx !== false, fxs: fxStyleOf(p.fxs), shareOk: p.share !== false, song: validSong(p.song) });
+  if (String(p.avatar || "").length < 20000) c.avatar = p.avatar || "";
+  persist.contacts(); refreshUI(); if (S.view === "profile" && S.param && S.param.id === uid) renderProfile(S.param);
 }
 function retryParked() { const list = S.parked.splice(0); list.forEach((e) => enqueueEnv(e, "hub").then((ok) => { if (ok) hubSend({ t: "ack", ids: [e.id] }); })); }
 

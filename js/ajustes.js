@@ -18,6 +18,7 @@ function privSet(a, nx) {
   const before = privTargets(a); S.me.priv = S.me.priv || {}; S.me.priv[a] = nx; persist.me(); const after = privTargets(a);
   after.filter((u) => !before.includes(u)).forEach((u) => privSendAll(a, u));
   before.filter((u) => !after.includes(u)).forEach((u) => privRetract(a, u));
+  pubSyncSoon();
 }
 function privLabel(a) { const x = privGet(a); return x.m === "public" ? "Público" : x.m === "all" ? "Todos mis contactos" : x.m === "none" ? "Nadie" : "Solo " + privTargets(a).length + (privTargets(a).length === 1 ? " contacto" : " contactos"); }
 function privPick(a, title) {
