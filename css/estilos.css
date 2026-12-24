@@ -537,3 +537,15 @@ img, video, canvas { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .pf-ph .rx, .pf-vd .rx { position: absolute; right: 4px; bottom: 4px; } .pf-ph .rx .hrt, .pf-vd .rx .hrt { position: static; }
 .stv-heart.sun { margin-left: 8px; } .stv-heart.sun .sun-i { width: 28px; height: 28px; filter: grayscale(1) opacity(.7); } .stv-heart.sun.on .sun-i { filter: none; } .stv-like .sun-i { width: 20px; height: 20px; }
 .pf-ph .rx .hrt, .pf-vd .rx .hrt { padding: 3px 6px; gap: 3px; } .pf-ph .rx .sun-i, .pf-vd .rx .sun-i { width: 18px; height: 18px; } .pf-ph .rx .hrt .ico svg, .pf-vd .rx .hrt .ico svg { width: 17px; height: 17px; }
+
+/* boton de acciones */
+.fabwrap { position: absolute; right: 18px; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); z-index: 22; display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
+.fabwrap .fab { position: relative; right: auto; bottom: auto; transition: transform .25s var(--ease), background-color .2s; } .fabwrap.open .fab { transform: rotate(45deg); }
+.fab-scrim { position: absolute; inset: 0; z-index: 21; background: rgba(0,0,0,.38); opacity: 0; pointer-events: none; transition: opacity .2s; } .fab-scrim.open { opacity: 1; pointer-events: auto; }
+.fab-menu { display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 12px; }
+.fab-it { display: flex; align-items: center; gap: 10px; opacity: 0; transform: translateY(18px) scale(.7); transform-origin: right bottom; pointer-events: none; transition: opacity .18s, transform .22s var(--ease); transition-delay: 0s; }
+.fabwrap.open .fab-it { opacity: 1; transform: none; pointer-events: auto; transition-delay: calc(var(--i) * 45ms); }
+.fab-l { background: var(--panel); color: var(--fg); padding: 7px 12px; border-radius: 99px; font-weight: 600; font-size: .9rem; box-shadow: var(--shadow); }
+.fab-c { width: 46px; height: 46px; border-radius: 50%; background: var(--panel); color: var(--accent); display: grid; place-items: center; box-shadow: var(--shadow); } .fab-c svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) { .fab-it, .fabwrap .fab, .fab-scrim { transition: none; } }
+.fabwrap.open .fab { transform: none; } .fabwrap .fab svg { transition: transform .25s var(--ease); } .fabwrap.open .fab svg { transform: rotate(45deg); }

@@ -236,3 +236,15 @@ async function pubFetch(uid) {
   finally { PF.batch = false; S.view = rv; }
   pfSave(); if (S.view === "profile" && S.param && S.param.id === uid) renderProfile(S.param);
 }
+
+/* ---------- boton de acciones con burbujas ---------- */
+const FAB_ITEMS = [["Nuevo chat", "pen", () => go("search")], ["Nuevo grupo", "group", () => go("group", {})], ["Ajustes", "gear", () => go("settings")]];
+function fabDial() {
+  let open = false; const f = document.createDocumentFragment();
+  const set = (v) => { open = v; wrap.classList.toggle("open", v); scrim.classList.toggle("open", v); main.setAttribute("aria-expanded", v ? "true" : "false"); };
+  const scrim = h("div", { class: "fab-scrim", onclick: () => set(false) });
+  const main = h("button", { class: "fab", type: "button", "aria-label": "Acciones", "aria-expanded": "false", onclick: () => set(!open) }, icon("plus"));
+  const items = FAB_ITEMS.map(([l, ic, fn], i) => h("button", { class: "fab-it", type: "button", style: "--i:" + i, tabindex: "-1", onclick: () => { set(false); setTimeout(fn, 140); } }, h("span", { class: "fab-l" }, l), h("span", { class: "fab-c" }, icon(ic))));
+  const wrap = h("div", { class: "fabwrap" }, h("div", { class: "fab-menu" }, items), main);
+  f.append(scrim, wrap); return f;
+}

@@ -119,8 +119,8 @@ const signal = (lvl, label) => { const e = h("span", { class: "sig", "data-l": l
 function renderList() {
   const v = $("v-list"); v.textContent = ""; v.style.position = "relative";
   const status = h("div", { class: "status" }), strip = h("div", { class: "stbar" }), list = h("div", { class: "scroll" });
-  v.append(h("div", { class: "bar" }, h("h1", null, "Zeply"), h("button", { class: "ib", "aria-label": "Buscar", onclick: () => go("search") }, icon("search")), h("button", { class: "ib", "aria-label": "Ajustes", onclick: () => go("settings") }, icon("gear")), h("button", { class: "ib", "aria-label": "Mi perfil", onclick: () => go("profile", { t: "me" }) }, avatarEl(S.me, "av sm"))),
-    status, strip, list, h("button", { class: "fab", "aria-label": "Nuevo", onclick: () => sheet([{ label: "Nuevo chat", fn: () => go("search") }, { label: "Nuevo grupo", fn: () => go("group", {}) }]) }, icon("pen")));
+  v.append(h("div", { class: "bar" }, h("h1", null, "Zeply"), h("button", { class: "ib", "aria-label": "Buscar", onclick: () => go("search") }, icon("search")), h("button", { class: "ib", "aria-label": "Mi perfil", onclick: () => go("profile", { t: "me" }) }, avatarEl(S.me, "av sm"))),
+    status, strip, list, fabDial());
   S.ui.list = list; S.ui.status = status; S.ui.strip = strip; paintStrip(); paintList(); paintStatus();
   list.classList.add("enter"); setTimeout(() => list.classList.remove("enter"), 900);
 }
