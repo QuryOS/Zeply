@@ -73,6 +73,7 @@ async function sendEph(cid, payload) {
   } catch (e) {}
 }
 async function sendMessage(cid, payload) {
+  if (S.reply && S.reply.cid === cid && ["text", "img", "file", "voice", "video", "loc", "sticker", "share"].includes(payload.k)) { payload = Object.assign({}, payload, { rp: { id: S.reply.id, u: S.reply.u, who: S.reply.who, t: S.reply.t } }); replyClear(); }
   const ch = ensureChat(cid), env = await buildEnv(cid, payload, false);
   const rec = Object.assign({ id: env.id, mine: true, from: S.me.id, ts: env.ts, to: env.to, rc: {}, st: "wait" }, payload);
   if (rec.tmp) { rec.text = ""; rec.data = ""; rec.poster = ""; rec.wave = undefined; }
@@ -278,7 +279,7 @@ async function applyPayload(env, c, p) {
     if (p.k === "voice" && (typeof p.data !== "string" || p.data.length > 1500000)) return;
     if (env.g && !S.groups[env.g]) return;
     const ch = ensureChat(cid);
-    const isNew = pushMsg(cid, { id: env.id, mine: false, from: env.from, ts: env.ts, k: p.k, text: String(p.text || "").slice(0, 4000), name: p.name, mime: p.mime, size: p.size, data: p.data, w: p.w, h: p.h, dur: p.k === "voice" || p.k === "video" ? Math.min(+p.dur || 0, 600) : undefined, wave: p.k === "voice" && Array.isArray(p.wave) ? p.wave.slice(0, 60).map((x) => Math.max(0, Math.min(100, +x || 0))) : undefined, via: p.k === "share" ? clean(p.via, 60) : undefined, lat: p.k === "loc" ? +p.lat : undefined, lon: p.k === "loc" ? +p.lon : undefined, rs: 0, snd: stk ? stk.snd : undefined, aud: stk ? stk.aud : undefined, shape: stk ? stk.shape : undefined, border: stk ? stk.border : undefined, spk: stk ? stk.spk : undefined, poster: stk ? stk.poster : p.k === "video" ? p.poster || "" : undefined, tmp: ["text", "img", "voice", "video"].includes(p.k) && p.tmp ? 1 : 0 });
+    const isNew = pushMsg(cid, { id: env.id, mine: false, from: env.from, ts: env.ts, k: p.k, text: String(p.text || "").slice(0, 4000), name: p.name, mime: p.mime, size: p.size, data: p.data, w: p.w, h: p.h, dur: p.k === "voice" || p.k === "video" ? Math.min(+p.dur || 0, 600) : undefined, wave: p.k === "voice" && Array.isArray(p.wave) ? p.wave.slice(0, 60).map((x) => Math.max(0, Math.min(100, +x || 0))) : undefined, via: p.k === "share" ? clean(p.via, 60) : undefined, rp: validRp(p.rp), lat: p.k === "loc" ? +p.lat : undefined, lon: p.k === "loc" ? +p.lon : undefined, rs: 0, snd: stk ? stk.snd : undefined, aud: stk ? stk.aud : undefined, shape: stk ? stk.shape : undefined, border: stk ? stk.border : undefined, spk: stk ? stk.spk : undefined, poster: stk ? stk.poster : p.k === "video" ? p.poster || "" : undefined, tmp: ["text", "img", "voice", "video"].includes(p.k) && p.tmp ? 1 : 0 });
     if (!isNew) return;
     if (S.view === "chat" && S.param === cid && document.visibilityState === "visible") markRead(cid);
     else { ch.unread = (ch.unread || 0) + 1; persist.chats(); sendReceipts(cid, [env.id], "d"); notifyNew(cid, c); }

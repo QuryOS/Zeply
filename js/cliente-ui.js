@@ -28,7 +28,7 @@ function sheet(items) {
     } }, h("div", { class: "mid" }, h("div", { class: "t" }, it.label))))));
   document.body.append(ov);
 }
-function lightbox(src) { const l = h("div", { class: "lightbox", onclick: () => l.remove() }, h("img", { src, alt: "Foto" })); document.body.append(l); }
+function lightbox(src) { const l = h("div", { class: "lightbox", onclick: () => closeOverlay() }, h("img", { src, alt: "Foto" })); openOverlay(l); }
 function pickImage(cb) {
   const i = h("input", { type: "file", accept: "image/*", style: "display:none" }); document.body.append(i);
   i.onchange = () => { if (i.files[0]) cb(i.files[0]); i.remove(); }; i.click();
@@ -188,7 +188,7 @@ function paintMsgs(stick) {
   S.seen = S.seen || {}; const first = !S.seen[S.param], seen = (S.seen[S.param] = S.seen[S.param] || new Set()); let fresh = 0;
   list.forEach((m) => {
     const d = fmtDay(m.ts); if (d !== last) { el.append(h("div", { class: "day" }, d)); last = d; }
-    const bb = bubble(m, S.param); if (m.k !== "sys" && m.k !== "call") onHold(bb, () => msgMenu(m, S.param)); if (!first && !seen.has(m.id)) { bb.classList.add("pop"); fresh++; } seen.add(m.id); el.append(bb);
+    const bb = bubble(m, S.param); if (m.k !== "sys" && m.k !== "call") { onHold(bb, () => msgMenu(m, S.param)); swipeReply(bb, () => setReply(m, S.param)); bb.dataset.id = m.id; if (m.rp) bb.prepend(quoteEl(m.rp)); } if (!first && !seen.has(m.id)) { bb.classList.add("pop"); fresh++; } seen.add(m.id); el.append(bb);
   });
   if (stick) el.scrollTop = el.scrollHeight; else if (near) el.scrollTo({ top: el.scrollHeight, behavior: fresh ? "smooth" : "auto" });
 }
@@ -214,7 +214,7 @@ async function attach(cid, file, tmp) {
   } catch (e) { toast("No se pudo enviar el archivo."); }
 }
 function renderChat(cid) {
-  const v = $("v-chat"); v.textContent = ""; ensureChat(cid);
+  const v = $("v-chat"); v.textContent = ""; ensureChat(cid); S.reply = null;
   const ent = chatEntity(cid), sub = h("div", { class: "hint", style: "font-size:.8rem;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" });
   const msgs = h("div", { class: "msgs" }), T = { on: false };
   const ta = h("textarea", { rows: 1, placeholder: "Mensaje", "aria-label": "Mensaje", id: "composer" });

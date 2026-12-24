@@ -151,7 +151,7 @@ async function handle(conn, d) {
         while (box.length > cfg.maxMsgs || total > cfg.maxBytes) { total -= box.shift().size; }
         saveMail(uid);
       }
-      if (c) send(c, { t: "msg", env: e }); else if (e.n) ping(uid);
+      if (c) { send(c, { t: "msg", env: e }); if (e.n) setTimeout(() => { if ((mail[uid] || []).some((it) => it.env.id === e.id)) ping(uid); }, 6000); } else if (e.n) ping(uid);
     }
     send(conn, { t: "sent", id: e.id, miss }); render(); return;
   }
@@ -207,23 +207,35 @@ function pulse() {
 }
 
 /* ---------- avisos push: solo se manda un ping vacio a la funcion de Cloudflare ---------- */
-async function ping(uid) {
+async function ping(uid, force) {
   const u = users[uid], p = cfg.push;
-  if (!u || !u.push || !p || !p.url || Date.now() - (lastPing[uid] || 0) < 30000) return;
+  if (!u || !u.push || !p || !p.url || (!force && Date.now() - (lastPing[uid] || 0) < 30000)) return null;
   lastPing[uid] = Date.now();
+  let res = { ok: false, why: "" };
   try {
     const r = await fetch(p.url, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, p.token ? { Authorization: "Bearer " + p.token } : {}), body: JSON.stringify({ endpoint: u.push.endpoint }) });
     const j = await r.json().catch(() => ({}));
     if (j.status === 404 || j.status === 410) { delete u.push; saveUsers(); render(); }
-    pushStat.sent++; if (!r.ok || (j.status && j.status >= 300)) pushStat.fail++;
-  } catch (e) { pushStat.fail++; }
-  paintPush();
+    const st = j.status || r.status; res = { ok: r.ok && st < 300, status: st, why: pushWhy(st, j) };
+  } catch (e) { res = { ok: false, status: 0, why: "No se pudo llegar a la función. Revisa la dirección y que esté publicada." }; }
+  pushStat.sent++; if (!res.ok) { pushStat.fail++; pushStat.last = res; } else pushStat.last = null;
+  paintPush(); return res;
 }
-const pushStat = { sent: 0, fail: 0 };
+function pushWhy(st, j) {
+  const d = j && j.detail ? " (" + String(j.detail).slice(0, 80) + ")" : "";
+  if (st < 300) return "";
+  if (st === 401 && j && j.error === "token") return "El token de la función no coincide.";
+  if (st === 401 || st === 403) return "El servicio de avisos rechazó las claves (" + st + "). Las claves VAPID_PUBLIC y VAPID_PRIVATE de la función no son un par, o ese teléfono se suscribió con otra clave. Abre la app en ese teléfono para que se suscriba de nuevo." + d;
+  if (st === 400) return "El servicio de avisos rechazó la petición (400)." + d;
+  if (st === 404 || st === 410) return "Ese teléfono ya no tiene avisos activos. Debe abrir la app y aceptar las notificaciones.";
+  if (st === 413 || st === 429) return "Demasiados avisos seguidos (" + st + "). Se reintenta solo.";
+  return "Respuesta " + st + " del servicio de avisos." + d;
+}
+const pushStat = { sent: 0, fail: 0, last: null };
 function paintPush() {
   const p = cfg.push || {}, n = Object.values(users).filter((u) => u.push).length;
   if (!$("pk-st")) return;
-  $("pk-st").textContent = (p.url && p.key ? "Conectado a la función. " : "Sin conectar. ") + n + " dispositivo(s) con avisos · enviados " + pushStat.sent + ", fallidos " + pushStat.fail;
+  $("pk-st").textContent = (p.url && p.key ? "Conectado a la función. " : "Sin conectar. ") + n + " dispositivo(s) con avisos · enviados " + pushStat.sent + ", fallidos " + pushStat.fail + (pushStat.last ? ". Último fallo: " + pushStat.last.why : "");
 }
 async function genVapid() {
   const k = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
@@ -231,6 +243,13 @@ async function genVapid() {
   $("pk-out").textContent = "VAPID_PUBLIC\n" + pub + "\n\nVAPID_PRIVATE\n" + jwk.d; $("pk-out").hidden = false;
 }
 $("pk-gen").onclick = genVapid;
+$("pk-test").onclick = async () => {
+  const ids = Object.keys(users).filter((i) => users[i].push); if (!cfg.push || !cfg.push.url) { $("pk-st").textContent = "Primero conecta la función."; return; }
+  if (!ids.length) { $("pk-st").textContent = "Ningún teléfono tiene avisos activos. Abre la app en el teléfono y acepta las notificaciones."; return; }
+  $("pk-st").textContent = "Enviando aviso de prueba…"; let ok = 0, last = "";
+  for (const i of ids) { const r = await ping(i, true); if (r && r.ok) ok++; else if (r) last = r.why; }
+  $("pk-st").textContent = "Prueba: " + ok + " de " + ids.length + " avisos aceptados." + (last ? " " + last : ok ? " Si el teléfono tiene la app cerrada, debe sonar." : "");
+};
 $("pk-url").value = (cfg.push && cfg.push.url) || ""; $("pk-token").value = (cfg.push && cfg.push.token) || "";
 $("pk-save").onclick = async () => {
   const url = $("pk-url").value.trim(), token = $("pk-token").value.trim();

@@ -40,11 +40,12 @@ const HOWTO = [
   ["Chats", "Mantén presionado un chat de la lista para ver sus últimos mensajes sin marcarlos como leídos. Toca esa ventana para abrir el chat."],
   ["Mensajes", "Mantén presionado un mensaje para copiarlo o borrarlo. Si lo borras para todos desaparece en ambos teléfonos, sin dejar ningún aviso."],
   ["Mensajes temporales", "Toca el reloj junto al clip y lo que envíes (texto, foto, audio o video) se verá una sola vez. Al salir se desintegra."],
+  ["Responder", "Desliza un mensaje hacia la derecha, o mantenlo presionado y elige Responder. Toca la cita dentro de un mensaje para ir al original."],
   ["Mensajes de voz", "Mantén presionado el micrófono para grabar y suelta para enviar. Desliza a la izquierda para cancelar o hacia arriba para fijar la grabación."],
   ["Stickers", "Crea stickers con una foto, un GIF o un video. En los videos eliges de dónde a dónde se corta (hasta 6 segundos), el marco y la esquina de la bocina. El sonido solo suena al tocar la bocina. Mantén presionado un sticker recibido para guardarlo."],
   ["Estados", "Duran 24 horas. Quien los ve puede darles corazón y solo tú lo sabes."],
   ["Tu perfil", "Puedes tener hasta 9 fotos destacadas, 3 videos y todas las publicaciones de texto que quieras. Los videos se reducen a 480p y 12 segundos. En Privacidad eliges quién lo ve: todos tus contactos, algunos, nadie o público. En público, cualquier persona que busque tu nombre y abra tu perfil lo ve."],
-  ["Pétalos y música", "En tu perfil puedes poner una canción de 30 segundos y pétalos de cerezo. Quien entra a tu perfil la escucha sola y puede silenciarla con el botón de la nota. Todo se activa o desactiva en Efectos y música."],
+  ["Pétalos y música", "En tu perfil puedes poner una canción de hasta 1 minuto y pétalos de cerezo. Quien entra a tu perfil la escucha sola y puede silenciarla con el botón de la nota. Todo se activa o desactiva en Efectos y música."],
   ["Compartir publicaciones", "Las publicaciones de texto de otros se pueden compartir a un chat o a tu perfil. Si no quieres que compartan las tuyas, apágalo en Efectos y música. No impide que alguien copie el texto."],
   ["Llamadas", "Toca el teléfono o la cámara en el chat. Con Atrás o con el botón de minimizar sigues en la llamada y una barra verde te permite volver."]
 ];

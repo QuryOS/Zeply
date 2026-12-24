@@ -4,7 +4,7 @@ Object.assign(ICON, {
   share: '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="6" r="2.5"/><circle cx="17" cy="18" r="2.5"/><path d="M8.3 10.8l6.4-3.6M8.3 13.2l6.4 3.6"/></svg>'
 });
 const pushProfile = () => Object.values(S.contacts).forEach((c) => { if (c.sharedProf) sendRaw(c.id, profilePayload()); });
-const validSong = (s) => s && typeof s.d === "string" && s.d.length > 0 && s.d.length < 500000 && /^audio\/(webm|ogg|mp4)$/.test(s.m) ? { n: clean(s.n, 40), m: s.m, d: s.d } : null;
+const validSong = (s) => s && typeof s.d === "string" && s.d.length > 0 && s.d.length < 600000 && /^audio\/(webm|ogg|mp4)$/.test(s.m) ? { n: clean(s.n, 40), m: s.m, d: s.d } : null;
 
 /* ---------- petales de cerezo ---------- */
 function petals(host, coverEl) {
@@ -69,7 +69,7 @@ async function songEditor(file) {
   try { ctx = new AC(); buf = await ctx.decodeAudioData(await file.arrayBuffer()); } catch (e) { S.ov && S.ov.el === ov && (S.ov.lock = false, closeOverlay()); toast("No pude leer ese audio."); return; }
   if (dead) return;
   fill.classList.remove("ind"); busy = false; if (S.ov) S.ov.lock = false; busyL.hidden = true;
-  const CLIP = 30, dur = buf.duration, len = Math.min(CLIP, dur), maxStart = Math.max(0, dur - len);
+  const CLIP = 60, dur = buf.duration, len = Math.min(CLIP, dur), maxStart = Math.max(0, dur - len);
   const fmt = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
   const rng = h("input", { type: "range", id: "song-start", min: 0, max: Math.floor(maxStart), step: 1, value: 0, "aria-label": "Inicio del fragmento" });
   const lab = h("div", { class: "hint", id: "song-lab" }); const upd = () => { lab.textContent = "Desde " + fmt(+rng.value) + " hasta " + fmt(+rng.value + len); }; rng.oninput = () => { stopP(); upd(); }; upd();
@@ -79,19 +79,19 @@ async function songEditor(file) {
     try {
       const dest = ctx.createMediaStreamDestination(), s = ctx.createBufferSource(); s.buffer = buf; s.connect(dest);
       const mt = window.MediaRecorder && MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
-      const mr = new MediaRecorder(dest.stream, mt ? { mimeType: mt, audioBitsPerSecond: 48000 } : { audioBitsPerSecond: 48000 }), ch = [];
+      const mr = new MediaRecorder(dest.stream, mt ? { mimeType: mt, audioBitsPerSecond: 40000 } : { audioBitsPerSecond: 40000 }), ch = [];
       mr.ondataavailable = (e) => e.data.size && ch.push(e.data);
       const t0 = Date.now(), iv = setInterval(() => { const p = Math.min(1, (Date.now() - t0) / (len * 1000)); fill.style.transform = "scaleX(" + p + ")"; btxt.textContent = "Preparando la música… " + Math.round(p * 100) + "%"; }, 120);
       const done = new Promise((r) => (mr.onstop = r)); mr.start(500); s.start(0, +rng.value, len); s.onended = () => setTimeout(() => mr.state !== "inactive" && mr.stop(), 150); await done; clearInterval(iv);
       if (dead) return;
       btxt.textContent = "Guardando…"; fill.style.transform = "scaleX(1)";
       const blob = new Blob(ch, { type: mr.mimeType || "audio/webm" }), d = toB64(new Uint8Array(await blob.arrayBuffer()));
-      if (d.length >= 480000) { toast("El fragmento es demasiado pesado."); busy = false; S.ov.lock = false; busyL.hidden = true; return; }
+      if (d.length >= 560000) { toast("El fragmento es demasiado pesado."); busy = false; S.ov.lock = false; busyL.hidden = true; return; }
       S.me.song = { n: clean(file.name.replace(/\.[^.]+$/, ""), 40) || "Canción", m: blob.type.split(";")[0] || "audio/webm", d }; persist.me(); pushProfile(); musicStop();
       busy = false; S.ov.lock = false; closeOverlay(); toast("Música del perfil lista."); if (S.view === "profile") renderProfile(S.param);
     } catch (e) { toast("No pude preparar el audio."); busy = false; if (S.ov) S.ov.lock = false; busyL.hidden = true; }
   } }, "Listo");
-  body.append(h("div", { class: "song-n" }, ico("music"), h("b", null, clean(file.name, 60))), h("div", { class: "hint" }, "Duración " + fmt(dur) + (dur > CLIP ? ". Se usan 30 segundos." : "")), rng, lab, prev, ok);
+  body.append(h("div", { class: "song-n" }, ico("music"), h("b", null, clean(file.name, 60))), h("div", { class: "hint" }, "Duración " + fmt(dur) + (dur > CLIP ? ". Se usa 1 minuto." : "")), rng, lab, prev, ok);
 }
 
 /* ---------- compartir publicaciones ---------- */
@@ -123,4 +123,34 @@ function preqHandle(env, c) {
   const areas = PRIV_AREAS.map((x) => x[0]).filter((a) => privAllows(a, u)); if (!areas.length) return;
   sendRaw(u, profilePayload());
   areas.forEach((a) => privSendAll(a, u));
+}
+
+/* ---------- responder mensajes (deslizar o menu) ---------- */
+const validRp = (r) => r && typeof r.id === "string" && r.id.length < 64 && typeof r.u === "string" && r.u.length < 64 ? { id: r.id, u: r.u, who: clean(r.who, 40), t: clean(r.t, 90) } : undefined;
+function replyClear() { S.reply = null; const b = document.getElementById("replybar"); if (b) b.remove(); }
+function setReply(m, cid) {
+  if (S.view !== "chat" || S.param !== cid) return;
+  const mine = m.mine, uid = mine ? S.me.id : m.from, who = mine ? fullName(S.me) : fullName(S.contacts[m.from] || { name: "Contacto" });
+  const t = m.tmp ? "Mensaje temporal" : previewOf(Object.assign({}, m, { mine: false })).replace(/^Tú: /, "");
+  S.reply = { cid, id: m.id, u: uid, who, t: clean(t, 90) || "Mensaje" };
+  let bar = document.getElementById("replybar"); if (bar) bar.remove();
+  bar = h("div", { class: "replybar", id: "replybar" }, h("div", { class: "rq-in" }, h("b", null, mine ? "Tú" : who), h("span", null, S.reply.t)), h("button", { class: "ib sm", type: "button", "aria-label": "Cancelar respuesta", onclick: replyClear }, icon("close")));
+  const comp = document.querySelector("#v-chat .composer"); if (comp) comp.parentNode.insertBefore(bar, comp);
+  const ta = document.getElementById("composer"); if (ta) ta.focus();
+}
+function quoteEl(rp) {
+  const nm = rp.u === S.me.id ? "Tú" : fullName(S.contacts[rp.u] || { name: rp.who || "Contacto" });
+  return h("div", { class: "rq", onclick: (e) => { e.stopPropagation(); const t = S.ui.msgs && S.ui.msgs.querySelector('[data-id="' + CSS.escape(rp.id) + '"]'); if (!t) { toast("Ese mensaje ya no está."); return; } t.scrollIntoView({ block: "center", behavior: "smooth" }); t.classList.remove("hl"); void t.offsetWidth; t.classList.add("hl"); } }, h("b", null, nm), h("span", null, rp.t || ""));
+}
+function swipeReply(el, fn) {
+  let sx = 0, sy = 0, dx = 0, on = false, lock = false, swiped = false; el.style.touchAction = "pan-y";
+  el.addEventListener("pointerdown", (e) => { if (e.button > 0) return; sx = e.clientX; sy = e.clientY; dx = 0; on = true; lock = false; swiped = false; });
+  el.addEventListener("pointermove", (e) => {
+    if (!on) return; const x = e.clientX - sx, y = e.clientY - sy;
+    if (!lock) { if (Math.abs(y) > 10 && Math.abs(y) > Math.abs(x)) { on = false; return; } if (x > 14 && x > Math.abs(y) * 1.4) { lock = true; swiped = true; el.classList.add("swp"); try { el.setPointerCapture(e.pointerId); } catch (_) {} } else return; }
+    dx = Math.max(0, Math.min(80, x)); el.style.transition = "none"; el.style.transform = "translateX(" + dx + "px)"; el.style.setProperty("--dx", dx); el.style.setProperty("--p", Math.min(1, dx / 56));
+  });
+  const end = () => { if (!on) return; on = false; el.style.transition = "transform .18s ease"; el.style.transform = ""; el.classList.remove("swp"); const go_ = lock && dx >= 56; lock = false; dx = 0; if (go_) { try { navigator.vibrate && navigator.vibrate(14); } catch (_) {} fn(); } };
+  ["pointerup", "pointercancel"].forEach((n) => el.addEventListener(n, end));
+  el.addEventListener("click", (e) => { if (swiped) { swiped = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 }

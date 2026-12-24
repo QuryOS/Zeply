@@ -117,7 +117,7 @@ function delRemote(cid, sender, ids) {
 }
 function msgMenu(m, cid) {
   if (m.k === "sys" || m.k === "call") return;
-  const it = [];
+  const it = [{ label: "Responder", fn: () => setReply(m, cid) }];
   if (m.k === "text" && !m.tmp && m.text) it.push({ label: "Copiar", fn: () => copyText(m.text) });
   if (m.k === "loc") it.push({ label: "Copiar coordenadas", fn: () => copyText(m.lat + ", " + m.lon) });
   if (m.k === "sticker" && !m.tmp) it.push({ label: "Guardar sticker", fn: () => stkSaveFrom(m) });

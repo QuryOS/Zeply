@@ -28,6 +28,7 @@ export default {
     if (u.protocol !== "https:" || !okHost(u.hostname)) return json({ error: "endpoint" }, 400);
     const jwt = await vapidJwt(u.origin, env);
     const r = await fetch(u.href, { method: "POST", headers: { Authorization: "vapid t=" + jwt + ", k=" + env.VAPID_PUBLIC, TTL: "86400", Urgency: "high", "Content-Length": "0" } });
-    return json({ status: r.status });
+    let detail = ""; if (r.status >= 300) { try { detail = (await r.text()).slice(0, 160); } catch (e) {} }
+    return json({ status: r.status, detail });
   },
 };
