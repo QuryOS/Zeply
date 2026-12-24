@@ -135,7 +135,7 @@ function paintList() {
   if (!chats.length) { l.append(h("div", { class: "empty" }, "Todavía no tienes chats.", h("br"), "Toca el lápiz para buscar a alguien por su nombre o su número.")); return; }
   chats.forEach((c) => {
     const e = chatEntity(c.id), ty = S.typing[c.id] && S.typing[c.id].until > Date.now();
-    const row = h("button", { class: "row", onclick: () => go("chat", c.id) }, avatarEl(e.av, "av"),
+    const row = h("button", { class: "row", onclick: () => go("chat", c.id) }, avatarEl(e.av, "av" + (c.id[0] === "u" && isOn(chatKeyOf(c.id)) ? " on" : "")),
       h("div", { class: "mid" }, h("div", { class: "t" }, e.title), h("div", { class: "s", style: ty ? "color:var(--accent)" : "" }, !ty && c.last.ic ? ico(c.last.ic) : null, ty ? h("span", { class: "typing" }, "escribiendo", h("i"), h("i"), h("i")) : c.last.text)),
       h("div", { class: "r" }, h("span", null, fmtHM(c.last.ts)), c.unread ? h("span", { class: "badge" }, c.unread) : null));
     onHold(row, () => peekChat(c.id)); l.append(row);
@@ -193,17 +193,18 @@ function paintMsgs(stick) {
   if (stick) el.scrollTop = el.scrollHeight; else if (near) el.scrollTo({ top: el.scrollHeight, behavior: fresh ? "smooth" : "auto" });
 }
 function refreshHeader() {
-  const sub = S.ui.sub; if (!sub || S.view !== "chat") return; const cid = S.param, ty = S.typing[cid];
-  sub.textContent = "";
+  const sub = S.ui.sub; if (!sub || S.view !== "chat") return; const cid = S.param, ty = S.typing[cid], on = cid[0] === "u" && isOn(chatKeyOf(cid));
+  sub.textContent = ""; if (S.ui.hav) S.ui.hav.classList.toggle("on", on);
   if (ty && ty.until > Date.now()) sub.append(h("span", { class: "typing" }, (cid[0] === "g" ? fullName(S.contacts[ty.who]) + " está escribiendo" : "escribiendo"), h("i"), h("i"), h("i")));
+  else if (on) sub.append(h("span", { class: "onl" }, "en línea"));
   else sub.textContent = cid[0] === "u" ? ((S.contacts[chatKeyOf(cid)] || {}).number || "") : ((S.groups[chatKeyOf(cid)] || { members: [] }).members.length + " miembros");
 }
-async function attach(cid, file, tmp) {
+async function attach(cid, file, tmp, cap) {
   try {
     if (/^image\/(jpeg|png|webp)$/.test(file.type)) {
       let q = 0.72, max = 1280, r;
       for (let i = 0; i < 4; i++) { r = await resizeImage(file, max, q); if (r.dataUrl.length * 0.75 < 450000) break; q -= 0.1; max -= 220; }
-      await sendMessage(cid, { k: "img", mime: "image/jpeg", data: r.dataUrl.split(",")[1], w: r.w, h: r.h, text: "", tmp: tmp ? 1 : undefined });
+      await sendMessage(cid, { k: "img", mime: "image/jpeg", data: r.dataUrl.split(",")[1], w: r.w, h: r.h, text: cap || "", tmp: tmp ? 1 : undefined });
     } else if (/^video\//.test(file.type)) {
       await sendVideoFile(cid, file, tmp); return;
     } else {
@@ -218,7 +219,7 @@ function renderChat(cid) {
   const ent = chatEntity(cid), sub = h("div", { class: "hint", style: "font-size:.8rem;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" });
   const msgs = h("div", { class: "msgs" }), T = { on: false };
   const ta = h("textarea", { rows: 1, placeholder: "Mensaje", "aria-label": "Mensaje", id: "composer" });
-  const file = h("input", { type: "file", style: "display:none", onchange: () => { if (file.files[0]) attach(cid, file.files[0], T.on); file.value = ""; } });
+  const file = h("input", { type: "file", style: "display:none", onchange: () => { if (file.files[0]) attachPreview(cid, file.files[0], T.on); file.value = ""; } });
   let lastTyping = 0;
   const sendBtn = h("button", { class: "ib send", "aria-label": "Enviar", onclick: () => doSend(), hidden: true }, icon("send"));
   const micBtn = h("button", { class: "ib micb", "aria-label": "Mantén presionado para grabar un mensaje de voz" }, icon("mic"));
@@ -276,12 +277,12 @@ function renderChat(cid) {
   const doSend = async () => { const text = ta.value.trim(); if (!text) return; ta.value = ""; fit(); syncBtn(); await sendMessage(cid, { k: "text", text: text.slice(0, 4000), tmp: T.on ? 1 : undefined }); paintMsgs(true); };
   ta.oninput = () => { fit(); syncBtn(); if (Date.now() - lastTyping > 3000 && ta.value) { lastTyping = Date.now(); sendEph(cid, { k: "typing" }); } };
   ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer:coarse)").matches) { e.preventDefault(); doSend(); } };
-  v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")),
-    h("button", { style: "display:flex;gap:10px;align-items:center;flex:1;min-width:0;text-align:left", onclick: () => go("profile", cid[0] === "u" ? { t: "u", id: chatKeyOf(cid) } : { t: "g", id: chatKeyOf(cid) }) }, avatarEl(ent.av, "av sm"), h("div", { style: "min-width:0" }, h("div", { style: "font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, ent.title), sub)),
+  v.append(h("div", { class: "bar chatbar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")),
+    h("button", { style: "display:flex;gap:10px;align-items:center;flex:1;min-width:0;text-align:left", onclick: () => go("profile", cid[0] === "u" ? { t: "u", id: chatKeyOf(cid) } : { t: "g", id: chatKeyOf(cid) }) }, S.ui.hav = avatarEl(ent.av, "av sm"), h("div", { style: "min-width:0;flex:1" }, h("div", { class: "mq-box" }, h("span", { class: "mq-t" }, ent.title)), sub)),
     cid[0] === "u" ? h("button", { class: "ib", "aria-label": "Llamar", onclick: () => startCall(chatKeyOf(cid), false) }, icon("phone")) : null, cid[0] === "u" ? h("button", { class: "ib", "aria-label": "Videollamada", onclick: () => startCall(chatKeyOf(cid), true) }, icon("video")) : null,
     h("button", { class: "ib", "aria-label": "Más", onclick: () => sheet([{ label: cid[0] === "u" ? "Ver perfil" : "Info del grupo", fn: () => go("profile", cid[0] === "u" ? { t: "u", id: chatKeyOf(cid) } : { t: "g", id: chatKeyOf(cid) }) }, { label: "Borrar chat", danger: true, confirm: true, fn: () => { delete S.chats[cid]; msgsCache[cid] = []; persist.chats(); persist.msgs(cid); back(); } }]) }, icon("more"))),
     msgs, composer);
-  S.ui.msgs = msgs; S.ui.sub = sub; if (S.seen) delete S.seen[cid]; paintMsgs(true); refreshHeader(); markRead(cid);
+  S.ui.msgs = msgs; S.ui.sub = sub; if (S.seen) delete S.seen[cid]; paintMsgs(true); refreshHeader(); markRead(cid); presPoll(); requestAnimationFrame(() => marquee(v.querySelector(".mq-box")));
 }
 
 /* ---------- buscar ---------- */

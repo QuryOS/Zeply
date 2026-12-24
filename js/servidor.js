@@ -123,6 +123,9 @@ async function handle(conn, d) {
     const ids = Array.isArray(d.ids) ? d.ids.slice(0, 50) : [];
     send(conn, { t: "users", rid: d.rid, list: ids.map((i) => users[i]).filter((u) => u && !u.banned).map(card) }); return;
   }
+  if (d.t === "presence") { const ids = Array.isArray(d.ids) ? d.ids.slice(0, 60) : []; send(conn, { t: "presence", rid: d.rid, list: ids.filter((i) => { const c = online[i], u = users[i]; return c && u && !u.hide && !(c._m && c._m.away); }) }); return; }
+  if (d.t === "vis") { me.hide = !!d.hide; saveUsers(); return; }
+  if (d.t === "away") { m.away = !!d.v; return; }
   if (d.t === "ack") {
     const ids = Array.isArray(d.ids) ? d.ids : [];
     if (mail[me.id]) { mail[me.id] = mail[me.id].filter((it) => !ids.includes(it.env.id)); saveMail(me.id); render(); }

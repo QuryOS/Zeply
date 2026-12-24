@@ -204,10 +204,11 @@ async function hubData(c, d) {
       clearTimeout(c._timer); S.hubOk = true; S.hubBusy = false; S.lastPong = Date.now(); if (d.ttlH) S.ttlH = d.ttlH;
       if (d.number && S.me.number !== d.number) { S.me.number = d.number; persist.me(); }
       if (d.vapid) S.vapid = d.vapid; else S.vapid = "";
+      hubSend({ t: "vis", hide: S.me.showOnline === false }); hubSend({ t: "away", v: document.hidden ? 1 : 0 }); presPoll();
       syncPush(false); refreshUI(); flush(); break;
     case "msg": { const ok = await enqueueEnv(d.env, "hub"); if (ok) hubSend({ t: "ack", ids: [d.env.id] }); break; }
     case "sent": onSent(d.id); break;
-    case "results": case "users": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
+    case "results": case "users": case "presence": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
     case "expired": for (const cid of Object.keys(S.chats)) { let ch = false; getMsgs(cid).forEach((m) => { if (m.mine && d.ids.includes(m.id) && !Object.keys(m.rc || {}).length) { m.st = "fail"; ch = true; } }); if (ch) persist.msgs(cid); } refreshUI(); break;
     case "pong": S.lastPong = Date.now(); break;
     case "err": if (d.code === "banned") { fatal("El administrador bloqueó esta cuenta."); } else if (d.code === "exists") { fatal("Esta cuenta ya existe en el servidor con otras claves."); } break;

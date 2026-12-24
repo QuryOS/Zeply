@@ -154,3 +154,35 @@ function swipeReply(el, fn) {
   ["pointerup", "pointercancel"].forEach((n) => el.addEventListener(n, end));
   el.addEventListener("click", (e) => { if (swiped) { swiped = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 }
+
+/* ---------- en linea ---------- */
+const isOn = (uid) => !!(S.on && S.on.has(uid));
+let presT = 0;
+async function presPoll() {
+  if (!S.hubOk || document.hidden || Date.now() - presT < 2000) return; presT = Date.now();
+  const ids = Object.keys(S.contacts).filter((i) => !S.contacts[i].vis).slice(0, 60); if (!ids.length) return;
+  const list = await hubReq({ t: "presence", ids }); if (!Array.isArray(list)) return;
+  const old = S.on ? [...S.on].sort().join() : "", now = list.slice().sort().join(); S.on = new Set(list);
+  if (old !== now && (S.view === "list" || S.view === "chat")) { if (S.view === "list") paintList(); else refreshHeader(); }
+}
+setInterval(presPoll, 20000);
+document.addEventListener("visibilitychange", () => { if (S.hubOk) { hubSend({ t: "away", v: document.hidden ? 1 : 0 }); if (!document.hidden) presPoll(); } });
+function marquee(box) {
+  if (!box) return; const t = box.firstChild; if (!t) return; const d = t.scrollWidth - box.clientWidth;
+  if (d > 2 && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) { box.style.setProperty("--d", -d + "px"); box.classList.add("mq"); } else box.classList.remove("mq");
+}
+
+/* ---------- vista previa antes de enviar una foto, video o archivo ---------- */
+function attachPreview(cid, file, tmp) {
+  const isImg = /^image\/(jpeg|png|webp)$/.test(file.type), isVid = /^video\//.test(file.type);
+  if (!isImg && !isVid && file.size > 500 * 1024) { toast("Los archivos pueden pesar hasta 500 KB."); return; }
+  const url = isImg || isVid ? URL.createObjectURL(file) : "";
+  const cap = h("input", { type: "text", id: "pv-cap", placeholder: "Añade un comentario", maxlength: 300, autocomplete: "off", "aria-label": "Comentario" });
+  let sent = false;
+  const go_ = () => { if (sent) return; sent = true; const c = cap.value.trim(); closeOverlay(); attach(cid, file, tmp, c); };
+  const media = isImg ? h("img", { class: "pv-m", src: url, alt: "Vista previa" }) : isVid ? h("video", { class: "pv-m", src: url, controls: true, playsinline: true, muted: true }) : h("div", { class: "pv-f" }, ico("file"), h("b", null, clean(file.name, 80)), h("span", { class: "hint" }, fmtSize(file.size)));
+  cap.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go_(); } };
+  const ov = h("div", { class: "sk-ed pv" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Cancelar", onclick: closeOverlay }, icon("close")), tmp ? h("span", { class: "pv-tmp" }, ico("timer")) : null),
+    h("div", { class: "pv-body" }, media), h("div", { class: "pv-bar" }, isImg ? cap : h("div", { class: "pv-sp" }), h("button", { class: "ib send", type: "button", "aria-label": "Enviar", onclick: go_ }, icon("send"))));
+  openOverlay(ov, () => { if (url) URL.revokeObjectURL(url); });
+}
