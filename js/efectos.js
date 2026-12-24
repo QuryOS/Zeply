@@ -7,23 +7,31 @@ const pushProfile = () => Object.values(S.contacts).forEach((c) => { if (c.share
 const validSong = (s) => s && typeof s.d === "string" && s.d.length > 0 && s.d.length < 600000 && /^audio\/(webm|ogg|mp4)$/.test(s.m) ? { n: clean(s.n, 40), m: s.m, d: s.d } : null;
 
 /* ---------- petales de cerezo ---------- */
-function petals(host, coverEl) {
+const FXI = {};
+const fxImg = (n) => { if (!FXI[n]) { const i = new Image(); i.src = "icons/fx/" + n + ".png"; FXI[n] = i; } return FXI[n]; };
+const FX_STYLES = { rosa: { n: "Flores rosadas", img: "flor-rosa", rama: true }, roja: { n: "Flores rojas", img: "flor-roja" }, hoja: { n: "Hojas de otoño", img: "hoja" }, petalo: { n: "Pétalos suaves" } };
+const fxStyleOf = (v) => (FX_STYLES[v] ? v : "rosa");
+function petals(host, coverEl, style) {
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  style = fxStyleOf(style); const st = FX_STYLES[style], sp = st.img ? fxImg(st.img) : null;
+  if (st.rama) ["l", "r"].forEach((s) => coverEl.append(h("img", { class: "pf-br " + s, src: "icons/fx/rama.png", alt: "", "aria-hidden": "true", draggable: "false" })));
   const cv = h("canvas", { class: "pf-fx", "aria-hidden": "true" }); host.append(cv); const g = cv.getContext("2d");
   let W = 0, H = 0;
   const size = () => { const d = Math.min(2, devicePixelRatio || 1); W = host.clientWidth; H = coverEl.offsetHeight + 48; cv.style.height = H + "px"; cv.width = Math.round(W * d); cv.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0); };
   size(); requestAnimationFrame(size); window.addEventListener("resize", size);
-  const cols = ["#ffd6e0", "#ffc2d1", "#ffaec4", "#ffe3ea"];
-  const mkp = (init) => ({ x: Math.random() * (W || 360), y: init ? Math.random() * (H || 220) : -12, r: 4 + Math.random() * 4, vy: 22 + Math.random() * 26, sw: 10 + Math.random() * 22, ph: Math.random() * 6.28, sp: 0.8 + Math.random() * 1.2, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 2.4, c: cols[(Math.random() * cols.length) | 0], a: 0.7 + Math.random() * 0.3 });
-  const ps = Array.from({ length: 22 }, () => mkp(true)); let last = performance.now();
+  const cols = ["#ffd6e0", "#ffc2d1", "#ffaec4", "#ffe3ea"], leaf = style === "hoja";
+  const mkp = (init) => ({ x: Math.random() * (W || 360), y: init ? Math.random() * (H || 220) : -16, r: sp ? (leaf ? 9 : 7) + Math.random() * 6 : 4 + Math.random() * 4, vy: (leaf ? 30 : 22) + Math.random() * 26, sw: 10 + Math.random() * 22, ph: Math.random() * 6.28, sp: 0.8 + Math.random() * 1.2, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * (leaf ? 3.2 : 2.4), c: cols[(Math.random() * cols.length) | 0], a: 0.75 + Math.random() * 0.25 });
+  const ps = Array.from({ length: sp ? 16 : 22 }, () => mkp(true)); let last = performance.now();
   const tick = (t) => {
     if (!cv.isConnected || S.view !== "profile") { window.removeEventListener("resize", size); return; }
     const dt = Math.min(0.05, (t - last) / 1000); last = t; g.clearRect(0, 0, W, H);
     for (const p of ps) {
       p.y += p.vy * dt; p.ph += p.sp * dt; p.rot += p.vr * dt; const x = p.x + Math.sin(p.ph) * p.sw;
-      if (p.y > H + 10) Object.assign(p, mkp(false), { x: Math.random() * W });
-      g.save(); g.translate(x, p.y); g.rotate(p.rot); g.globalAlpha = p.a; g.fillStyle = p.c; g.beginPath();
-      g.moveTo(0, -p.r); g.bezierCurveTo(p.r, -p.r * 0.9, p.r * 0.9, p.r * 0.7, 0, p.r); g.bezierCurveTo(-p.r * 0.9, p.r * 0.7, -p.r, -p.r * 0.9, 0, -p.r); g.fill(); g.restore();
+      if (p.y > H + 14) Object.assign(p, mkp(false), { x: Math.random() * W });
+      g.save(); g.translate(x, p.y); g.rotate(p.rot); g.globalAlpha = p.a;
+      if (sp) { if (sp.complete && sp.naturalWidth) g.drawImage(sp, -p.r, -p.r, p.r * 2, p.r * 2); }
+      else { g.fillStyle = p.c; g.beginPath(); g.moveTo(0, -p.r); g.bezierCurveTo(p.r, -p.r * 0.9, p.r * 0.9, p.r * 0.7, 0, p.r); g.bezierCurveTo(-p.r * 0.9, p.r * 0.7, -p.r, -p.r * 0.9, 0, -p.r); g.fill(); }
+      g.restore();
     }
     requestAnimationFrame(tick);
   };
@@ -186,3 +194,15 @@ function attachPreview(cid, file, tmp) {
     h("div", { class: "pv-body" }, media), h("div", { class: "pv-bar" }, isImg ? cap : h("div", { class: "pv-sp" }), h("button", { class: "ib send", type: "button", "aria-label": "Enviar", onclick: go_ }, icon("send"))));
   openOverlay(ov, () => { if (url) URL.revokeObjectURL(url); });
 }
+
+/* ---------- girasol: un halago, distinto al corazon ---------- */
+const sunImg = (cls) => h("img", { class: "sun-i" + (cls ? " " + cls : ""), src: "icons/fx/girasol.png", alt: "", "aria-hidden": "true", draggable: "false" });
+function sunBtn(x, owner, mine) {
+  if (mine) {
+    const n = Object.keys(x.suns || {}).length; if (!n) return null;
+    return h("button", { class: "hrt cnt sun on", "aria-label": "Quién le dio girasol", onclick: (e) => { e.stopPropagation(); sheet(Object.keys(x.suns).map((u) => ({ label: fullName(S.contacts[u]), fn: () => {} }))); } }, sunImg(), h("span", null, n));
+  }
+  const b = h("button", { class: "hrt sun" + (x.sunned ? " on" : ""), "aria-label": "Dar girasol", onclick: (e) => { e.stopPropagation(); x.sunned = !x.sunned; (x.kindStory ? stSave : pfSave)(); sendRaw(owner, { k: "heart", t: x.kindStory ? "story" : "pitem", id: x.id, on: !!x.sunned, s: 1 }); b.classList.toggle("on", !!x.sunned); } }, sunImg());
+  return b;
+}
+function reacts(x, owner, mine) { const a = heartBtn(x, owner, mine), b = sunBtn(x, owner, mine); return a || b ? h("div", { class: "rx" }, a, b) : null; }

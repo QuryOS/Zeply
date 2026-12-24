@@ -111,7 +111,7 @@ function stOpen(owner) {
   const c = mine ? S.me : S.contacts[owner];
   const bars = list.map(() => h("div", { class: "stv-seg" }, h("i")));
   const stage = h("div", { class: "stv-stage" }), time = h("span", { class: "stv-time" });
-  const eyeN = h("span", null, "0"), likeN = h("span", null, "0"), foot = h("div", { class: "stv-foot" + (mine ? "" : " vw") });
+  const eyeN = h("span", null, "0"), likeN = h("span", null, "0"), sunN = h("span", null, "0"), foot = h("div", { class: "stv-foot" + (mine ? "" : " vw") });
   let heartSync = () => {};
   const ov = h("div", { class: "stv" }, stage, h("div", { class: "stv-top" }, h("div", { class: "stv-bars" }, bars),
     h("div", { class: "stv-head" }, avatarEl({ name: c.name, surname: c.surname, avatar: c.avatar, id: c.id }, "av sm"), h("div", { class: "stv-who" }, h("b", null, mine ? "Mi estado" : fullName(c)), time), h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: closeOverlay }, icon("close")))), foot);
@@ -122,7 +122,7 @@ function stOpen(owner) {
     bars[i].firstChild.style.transform = "scaleX(" + Math.min(1, acc / dur) + ")";
     if (acc >= dur) return next(); raf = requestAnimationFrame(step);
   };
-  const refreshFoot = () => { const s = cur(); if (mine && s) { eyeN.textContent = Object.keys(s.views || {}).length; likeN.textContent = Object.keys(s.likes || {}).length; } };
+  const refreshFoot = () => { const s = cur(); if (mine && s) { eyeN.textContent = Object.keys(s.views || {}).length; likeN.textContent = Object.keys(s.likes || {}).length; sunN.textContent = Object.keys(s.suns || {}).length; } };
   const show = () => {
     cancelAnimationFrame(raf); const s = cur(); acc = 0; t0 = 0; stage.textContent = ""; stage.classList.remove("in"); void stage.offsetWidth; stage.classList.add("in");
     bars.forEach((b, k) => { b.firstChild.style.transform = "scaleX(" + (k < i ? 1 : 0) + ")"; });
@@ -139,12 +139,15 @@ function stOpen(owner) {
         sheet(v.length ? v.map(([u, ts]) => ({ label: fullName(S.contacts[u]) + " · " + fmtHM(ts), fn: () => {} })) : [{ label: "Nadie lo ha visto todavía", fn: () => {} }]); const w = setInterval(() => { if (!document.querySelector(".sheet")) { paused = false; clearInterval(w); } }, 300); } }, ico("eye"), eyeN),
       h("button", { class: "stv-like", "aria-label": "Quién le dio corazón", onclick: () => { paused = true; const s = cur(), v = Object.keys(s.likes || {});
         sheet(v.length ? v.map((u) => ({ label: fullName(S.contacts[u]), fn: () => {} })) : [{ label: "Nadie le ha dado corazón todavía", fn: () => {} }]); const w = setInterval(() => { if (!document.querySelector(".sheet")) { paused = false; clearInterval(w); } }, 300); } }, ico("heart"), likeN),
+      h("button", { class: "stv-like", "aria-label": "Quién le dio girasol", onclick: () => { paused = true; const s = cur(), v = Object.keys(s.suns || {});
+        sheet(v.length ? v.map((u) => ({ label: fullName(S.contacts[u]), fn: () => {} })) : [{ label: "Nadie le ha dado girasol todavía", fn: () => {} }]); const w = setInterval(() => { if (!document.querySelector(".sheet")) { paused = false; clearInterval(w); } }, 300); } }, sunImg(), sunN),
       h("button", { class: "stv-del", "aria-label": "Eliminar estado", onclick: () => { paused = true; sheet([{ label: "Eliminar este estado", danger: true, confirm: true, fn: () => { const id = cur().id; stDelete(id); list.splice(i, 1); if (!list.length) { closeOverlay(); return; } bars.pop().remove(); if (i >= list.length) i = list.length - 1; show(); } }]); const w = setInterval(() => { if (!document.querySelector(".sheet")) { paused = false; clearInterval(w); } }, 300); } }, ico("trash")),
       h("button", { class: "stv-add", "aria-label": "Nuevo estado", onclick: () => { closeOverlay(); setTimeout(stNewSheet, 120); } }, ico("plus")));
   }
   if (!mine) {
     const hb = h("button", { class: "stv-heart", "aria-label": "Me gusta", onclick: (e) => { e.stopPropagation(); const s = cur(); s.liked = !s.liked; stSave(); sendRaw(owner, { k: "heart", t: "story", id: s.id, on: !!s.liked }); heartSync(); } }, ico("heart"));
-    heartSync = () => hb.classList.toggle("on", !!cur().liked); foot.append(hb);
+    const sb = h("button", { class: "stv-heart sun", "aria-label": "Dar girasol", onclick: (e) => { e.stopPropagation(); const s = cur(); s.sunned = !s.sunned; stSave(); sendRaw(owner, { k: "heart", t: "story", id: s.id, on: !!s.sunned, s: 1 }); heartSync(); } }, sunImg());
+    heartSync = () => { hb.classList.toggle("on", !!cur().liked); sb.classList.toggle("on", !!cur().sunned); }; foot.append(hb, sb);
   }
   const area = h("div", { class: "stv-tap" });
   area.addEventListener("pointerdown", (e) => { sy = e.clientY; held = false; clearTimeout(holdT); holdT = setTimeout(() => { held = true; paused = true; ov.classList.add("hold"); }, 220); });

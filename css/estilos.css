@@ -524,3 +524,16 @@ img, video, canvas { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .pv-f { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 20px; } .pv-f svg { width: 64px; height: 64px; stroke: #fff; fill: none; stroke-width: 1.5; } .pv-f .hint { color: #bbb; }
 .pv-bar { display: flex; gap: 8px; align-items: center; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); background: #111; } .pv-bar input { flex: 1; min-width: 0; border-radius: 22px; border: 0; background: #2a2a2a; color: #fff; padding: 11px 16px; font-size: 1rem; } .pv-sp { flex: 1; }
 .pv-tmp { margin-left: auto; margin-right: 12px; } .pv-tmp svg { width: 24px; height: 24px; stroke: #fff; fill: none; stroke-width: 2; }
+
+/* flores, ramas y girasol */
+.pf-cover { overflow: hidden; }
+.pf-br { position: absolute; top: 0; width: 32%; max-width: 150px; pointer-events: none; z-index: 1; transform-origin: 0 0; animation: brsw 7s ease-in-out infinite alternate; user-select: none; -webkit-user-drag: none; }
+.pf-br.l { left: 0; } .pf-br.r { right: 0; transform: scaleX(-1); animation-name: brsw2; }
+@keyframes brsw { from { transform: rotate(-1.2deg); } to { transform: rotate(1.4deg); } } @keyframes brsw2 { from { transform: scaleX(-1) rotate(-1.2deg); } to { transform: scaleX(-1) rotate(1.4deg); } }
+@media (prefers-reduced-motion: reduce) { .pf-br { animation: none; } }
+.sun-i { width: 22px; height: 22px; object-fit: contain; display: block; } .hrt.sun .sun-i { filter: grayscale(1) opacity(.65); transition: filter .2s, transform .25s var(--ease); } .hrt.sun.on .sun-i, .hrt.sun.cnt .sun-i { filter: none; } .hrt.sun.on .sun-i { transform: scale(1.12); }
+.hrt.sun.on { color: #e0a100; }
+.rx { display: inline-flex; gap: 2px; align-items: center; }
+.pf-ph .rx, .pf-vd .rx { position: absolute; right: 4px; bottom: 4px; } .pf-ph .rx .hrt, .pf-vd .rx .hrt { position: static; }
+.stv-heart.sun { margin-left: 8px; } .stv-heart.sun .sun-i { width: 28px; height: 28px; filter: grayscale(1) opacity(.7); } .stv-heart.sun.on .sun-i { filter: none; } .stv-like .sun-i { width: 20px; height: 20px; }
+.pf-ph .rx .hrt, .pf-vd .rx .hrt { padding: 3px 6px; gap: 3px; } .pf-ph .rx .sun-i, .pf-vd .rx .sun-i { width: 18px; height: 18px; } .pf-ph .rx .hrt .ico svg, .pf-vd .rx .hrt .ico svg { width: 17px; height: 17px; }

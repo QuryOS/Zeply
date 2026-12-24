@@ -36,7 +36,7 @@ function pfHandle(env, p) {
 function heartHandle(env, p) {
   const u = env.from; if (!S.contacts[u] || typeof p.id !== "string") return;
   const it = p.t === "story" ? ST.mine.find((x) => x.id === p.id) : PF.mine.find((x) => x.id === p.id); if (!it) return;
-  it.likes = it.likes || {}; if (p.on) { if (!it.likes[u]) it.likes[u] = Date.now(); } else delete it.likes[u];
+  const f = p.s ? "suns" : "likes"; it[f] = it[f] || {}; if (p.on) { if (!it[f][u]) it[f][u] = Date.now(); } else delete it[f][u];
   if (p.t === "story") { stSave(); if (S.stv) S.stv.refreshFoot(); } else { pfSave(); if (S.view === "profile") renderProfile(S.param); }
 }
 function heartBtn(x, owner, mine) {
@@ -116,10 +116,10 @@ function profileFB(c, mine) {
   const row = (ic, t, b) => h("div", { class: "pf-row" }, ico(ic), h("span", null, t, b ? h("b", null, " " + b) : null));
   const info = [c.city ? row("pin", "Vive en", c.city) : null, c.work ? row("work", "Trabaja en", c.work) : null, c.school ? row("school", "Estudió en", c.school) : null, c.birth ? row("cake", "Cumpleaños", fmtBirth(c.birth)) : null, c.number ? row("phone", "Número", c.number) : null].filter(Boolean);
   const sec = (title, count, body) => h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, title), count ? h("span", null, count) : null), body);
-  const tilePhoto = (x) => { const src = "data:" + x.mime + ";base64," + x.data; return h("div", { class: "pf-ph" }, h("img", { src, alt: "Foto", loading: "lazy", onclick: () => lightbox(src) }), heartBtn(x, c.id, mine), mine ? h("button", { class: "pf-x", "aria-label": "Quitar foto", onclick: () => sheet([{ label: "Quitar esta foto", danger: true, confirm: true, fn: () => { pfDel(x.id); renderProfile(S.param); } }]) }, ico("trash")) : null); };
-  const tileVid = (x) => h("div", { class: "pf-vd" }, h("img", { src: "data:image/jpeg;base64," + x.poster, alt: "Video", onclick: () => pfPlay(x) }), h("span", { class: "pf-play" }, ico("play")), h("small", null, Voice.fmt(x.dur)), heartBtn(x, c.id, mine), mine ? h("button", { class: "pf-x", "aria-label": "Quitar video", onclick: () => sheet([{ label: "Quitar este video", danger: true, confirm: true, fn: () => { pfDel(x.id); renderProfile(S.param); } }]) }, ico("trash")) : null);
+  const tilePhoto = (x) => { const src = "data:" + x.mime + ";base64," + x.data; return h("div", { class: "pf-ph" }, h("img", { src, alt: "Foto", loading: "lazy", onclick: () => lightbox(src) }), reacts(x, c.id, mine), mine ? h("button", { class: "pf-x", "aria-label": "Quitar foto", onclick: () => sheet([{ label: "Quitar esta foto", danger: true, confirm: true, fn: () => { pfDel(x.id); renderProfile(S.param); } }]) }, ico("trash")) : null); };
+  const tileVid = (x) => h("div", { class: "pf-vd" }, h("img", { src: "data:image/jpeg;base64," + x.poster, alt: "Video", onclick: () => pfPlay(x) }), h("span", { class: "pf-play" }, ico("play")), h("small", null, Voice.fmt(x.dur)), reacts(x, c.id, mine), mine ? h("button", { class: "pf-x", "aria-label": "Quitar video", onclick: () => sheet([{ label: "Quitar este video", danger: true, confirm: true, fn: () => { pfDel(x.id); renderProfile(S.param); } }]) }, ico("trash")) : null);
   const postCard = (x) => h("div", { class: "pf-post" }, x.via ? h("div", { class: "pf-via" }, icon("share"), "Compartido de " + x.via) : null, h("div", { class: "pf-post-t" }, linkify(x.text)),
-    h("div", { class: "pf-post-f" }, h("span", { class: "hint" }, fmtDay(x.ts) + " · " + fmtHM(x.ts)), h("span", { class: "sp" }), heartBtn(x, c.id, mine), !mine && c.shareOk !== false ? h("button", { class: "ib sm", "aria-label": "Compartir publicación", onclick: () => sharePost(x, c) }, icon("share")) : null,
+    h("div", { class: "pf-post-f" }, h("span", { class: "hint" }, fmtDay(x.ts) + " · " + fmtHM(x.ts)), h("span", { class: "sp" }), reacts(x, c.id, mine), !mine && c.shareOk !== false ? h("button", { class: "ib sm", "aria-label": "Compartir publicación", onclick: () => sharePost(x, c) }, icon("share")) : null,
       mine ? h("button", { class: "ib sm", "aria-label": "Borrar publicación", onclick: () => sheet([{ label: "Borrar esta publicación", danger: true, confirm: true, fn: () => { pfDel(x.id); renderProfile(S.param); } }]) }, icon("trash")) : null));
   const composeBox = () => { const ta = h("textarea", { class: "pf-ta", rows: 2, maxlength: 1000, placeholder: "¿Qué estás pensando?", "aria-label": "Nueva publicación" });
     return h("div", { class: "pf-compose" }, ta, h("button", { class: "btn sm", onclick: () => { const t = ta.value.trim(); if (t && pfAdd({ kind: "post", text: t.slice(0, 1000) })) renderProfile(S.param); } }, "Publicar")); };
@@ -133,7 +133,7 @@ function profileFB(c, mine) {
     vids.length || mine ? sec("Videos", vids.length ? String(vids.length) : "", vidRow) : null,
     null));
   profMusic(c, mine, cover);
-  if ((mine ? S.me.fxOn !== false : c.fx !== false) && S.me.fxSee !== false) petals(v.querySelector(".scroll.pf"), cover);
+  if ((mine ? S.me.fxOn !== false : c.fx !== false) && S.me.fxSee !== false) petals(v.querySelector(".scroll.pf"), cover, mine ? S.me.fxStyle : c.fxs);
 }
 const back_ = () => back();
 function pfPlay(x) {

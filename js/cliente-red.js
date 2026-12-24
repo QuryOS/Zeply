@@ -81,7 +81,7 @@ async function sendMessage(cid, payload) {
   if (cid[0] === "u") { const c = S.contacts[chatKeyOf(cid)]; if (c && !c.sharedProf) { c.sharedProf = true; persist.contacts(); sendRaw(c.id, profilePayload()); stSendActiveTo(c.id); pfSendAllTo(c.id); } }
   refreshUI(); return rec;
 }
-const profilePayload = () => ({ k: "prof", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar || "", avatarHd: S.me.avatarHd || "", cover: S.me.cover || "", birth: S.me.birth || "", city: S.me.city || "", bio: S.me.bio || "", work: S.me.work || "", school: S.me.school || "", fx: S.me.fxOn !== false, share: S.me.shareOk !== false, song: S.me.song || null });
+const profilePayload = () => ({ k: "prof", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar || "", avatarHd: S.me.avatarHd || "", cover: S.me.cover || "", birth: S.me.birth || "", city: S.me.city || "", bio: S.me.bio || "", work: S.me.work || "", school: S.me.school || "", fx: S.me.fxOn !== false, fxs: S.me.fxStyle || "rosa", share: S.me.shareOk !== false, song: S.me.song || null });
 
 /* ---------- avisos con la app cerrada (Web Push vacio, el contenido viaja por el servidor) ---------- */
 const pushOk = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -295,7 +295,7 @@ async function applyPayload(env, c, p) {
   if (p.k === "typing") { S.typing[cid] = { who: env.from, until: Date.now() + 5000 }; refreshHeader(); setTimeout(refreshHeader, 5200); return; }
   if (p.k === "prof") {
     if (S.contacts[env.from]) {
-      Object.assign(S.contacts[env.from], { name: clean(p.name, 30) || c.name, surname: clean(p.surname, 30) || c.surname, cover: String(p.cover || "").length < 400000 ? p.cover || "" : "", avatarHd: String(p.avatarHd || "").length < 300000 ? p.avatarHd || "" : "", birth: clean(p.birth, 12), city: clean(p.city, 40), work: clean(p.work, 60), school: clean(p.school, 60), bio: clean(p.bio, 300), fx: p.fx !== false, shareOk: p.share !== false, song: validSong(p.song) });
+      Object.assign(S.contacts[env.from], { name: clean(p.name, 30) || c.name, surname: clean(p.surname, 30) || c.surname, cover: String(p.cover || "").length < 400000 ? p.cover || "" : "", avatarHd: String(p.avatarHd || "").length < 300000 ? p.avatarHd || "" : "", birth: clean(p.birth, 12), city: clean(p.city, 40), work: clean(p.work, 60), school: clean(p.school, 60), bio: clean(p.bio, 300), fx: p.fx !== false, fxs: fxStyleOf(p.fxs), shareOk: p.share !== false, song: validSong(p.song) });
       if (String(p.avatar || "").length < 20000) S.contacts[env.from].avatar = p.avatar || "";
       persist.contacts(); refreshUI(); if (S.view === "profile" && S.param && S.param.id === env.from) renderProfile(S.param);
     } return;
