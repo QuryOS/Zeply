@@ -53,6 +53,11 @@ function pushMsg(cid, m) {
 function sysMsg(cid, text) { pushMsg(cid, { id: "s" + rid(), k: "sys", text, ts: Date.now(), mine: false, from: "" }); }
 
 /* ---------- sobres cifrados ---------- */
+/* texto corto del aviso; viaja cifrado con la misma clave del chat, solo el telefono del destinatario puede leerlo */
+function pvText(p) {
+  if (p.k === "ring") return "Llamada entrante"; if (p.k === "ginv") return "Te añadieron a un grupo";
+  const t = previewOf(Object.assign({}, p, { mine: false })); return t ? String(t).slice(0, 110) : "";
+}
 async function buildEnv(cid, payload, eph) {
   const to = recipientsOf(cid), id = rid(), ts = Date.now();
   let key;
@@ -60,6 +65,7 @@ async function buildEnv(cid, payload, eph) {
   else { const g = S.groups[chatKeyOf(cid)]; if (!g) throw new Error("sin grupo"); key = await groupKeyFrom(g.key); }
   const { iv, ct } = await aesEnc(key, payload);
   const env = { id, from: S.me.id, to, ts, iv, ct }; if (cid[0] === "g") env.g = chatKeyOf(cid); if (eph) env.eph = 1; else if (payload && ["text", "img", "file", "voice", "video", "loc", "share", "sticker", "ginv", "ring"].includes(payload.k)) env.n = 1;
+  if (env.n) { const t = pvText(payload); if (t) env.pv = await aesEnc(key, { t }); }
   env.sig = await signText(S.keys.sigPriv, sigText(env)); return env;
 }
 function queue(env, cid, isMsg) {
@@ -95,7 +101,7 @@ async function syncPush(ask) {
     let sub = await reg.pushManager.getSubscription();
     if (sub && S.me.pushKey !== S.vapid) { try { await sub.unsubscribe(); } catch (e) {} sub = null; }
     if (!sub) { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(S.vapid) }); S.me.pushKey = S.vapid; persist.me(); }
-    hubSend({ t: "push", sub: { endpoint: sub.endpoint } }); S.pushOn = true; paintStatus();
+    hubSend({ t: "push", sub: { endpoint: sub.endpoint, keys: (sub.toJSON() || {}).keys } }); S.pushOn = true; paintStatus();
   } catch (e) { S.pushErr = String(e && e.message || e); paintStatus(); }
 }
 
@@ -204,11 +210,11 @@ async function hubData(c, d) {
       clearTimeout(c._timer); S.hubOk = true; S.hubBusy = false; S.lastPong = Date.now(); if (d.ttlH) S.ttlH = d.ttlH;
       if (d.number && S.me.number !== d.number) { S.me.number = d.number; persist.me(); }
       if (d.vapid) S.vapid = d.vapid; else S.vapid = "";
-      hubSend({ t: "vis", hide: S.me.showOnline === false }); hubSend({ t: "away", v: document.hidden ? 1 : 0 }); identityRepair().then(() => { presPoll(); pubInit(); });
+      hubSend({ t: "vis", hide: S.me.showOnline === false }); hubSend({ t: "away", v: document.hidden ? 1 : 0 }); pushMutes(); identityRepair().then(() => { presPoll(); pubInit(); });
       syncPush(false); refreshUI(); flush(); break;
     case "msg": { const ok = await enqueueEnv(d.env, "hub"); if (ok) hubSend({ t: "ack", ids: [d.env.id] }); break; }
     case "sent": onSent(d.id); break;
-    case "results": case "users": case "presence": case "pubget": case "mlist": case "mfeed": case "mget": case "seen": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
+    case "results": case "users": case "presence": case "pubget": case "mlist": case "mfeed": case "mget": case "seen": case "blist": case "bput": case "bget": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
     case "expired": for (const cid of Object.keys(S.chats)) { let ch = false; getMsgs(cid).forEach((m) => { if (m.mine && d.ids.includes(m.id) && !Object.keys(m.rc || {}).length) { m.st = "fail"; ch = true; } }); if (ch) persist.msgs(cid); } refreshUI(); break;
     case "pong": S.lastPong = Date.now(); break;
     case "err": if (d.code === "banned") { fatal("El administrador bloqueó esta cuenta."); } else if (d.code === "exists") { fatal("Esta cuenta ya existe en el servidor con otras claves."); } break;
@@ -282,7 +288,7 @@ async function applyPayload(env, c, p) {
     if (p.k === "video" && (typeof p.data !== "string" || p.data.length > 1700000 || !/^video\/(webm|mp4)$/.test(p.mime) || (p.poster && (typeof p.poster !== "string" || p.poster.length > 60000)))) return;
     if (p.k === "voice" && (typeof p.data !== "string" || p.data.length > 1500000)) return;
     if (env.g && !S.groups[env.g]) return;
-    const ch = ensureChat(cid);
+    const ch = ensureChat(cid); if (ch.arch && !ch.mute) { ch.arch = false; persist.chats(); }
     const isNew = pushMsg(cid, { id: env.id, mine: false, from: env.from, ts: env.ts, k: p.k, text: String(p.text || "").slice(0, 4000), name: p.name, mime: p.mime, size: p.size, data: p.data, w: p.w, h: p.h, dur: p.k === "voice" || p.k === "video" ? Math.min(+p.dur || 0, 600) : undefined, wave: p.k === "voice" && Array.isArray(p.wave) ? p.wave.slice(0, 60).map((x) => Math.max(0, Math.min(100, +x || 0))) : undefined, via: p.k === "share" ? clean(p.via, 60) : undefined, rp: validRp(p.rp), lat: p.k === "loc" ? +p.lat : undefined, lon: p.k === "loc" ? +p.lon : undefined, rs: 0, snd: stk ? stk.snd : undefined, aud: stk ? stk.aud : undefined, shape: stk ? stk.shape : undefined, border: stk ? stk.border : undefined, spk: stk ? stk.spk : undefined, poster: stk ? stk.poster : p.k === "video" ? p.poster || "" : undefined, tmp: ["text", "img", "voice", "video"].includes(p.k) && p.tmp ? 1 : 0 });
     if (!isNew) return;
     if (S.view === "chat" && S.param === cid && document.visibilityState === "visible") markRead(cid);
@@ -340,8 +346,8 @@ function markRead(cid) {
   if (ids.length) sendReceipts(cid, ids, "r"); updateTitle();
 }
 function notifyNew(cid, c) {
+  updateTitle(); if (isMuted(cid)) return;
   try { navigator.vibrate && navigator.vibrate(60); } catch (e) {}
-  updateTitle();
   if (!(S.view === "chat" && S.param === cid)) toast("Mensaje de " + fullName(c));
 }
 function updateTitle() { const n = Object.values(S.chats).reduce((a, c) => a + (c.unread || 0), 0); document.title = (n ? "(" + n + ") " : "") + "Zeply"; }

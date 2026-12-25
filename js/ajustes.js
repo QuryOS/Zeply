@@ -7,7 +7,7 @@ const privAllows = (a, uid) => privGet(a).m === "public" || privTargets(a).inclu
 const privPublic = (a) => privGet(a).m === "public";
 function privSendAll(a, u) {
   if (a === "stories") ST.mine.forEach((s) => sendSlow(u, () => stPayload(s)));
-  else if (a === "media") MD.mine.forEach((x) => sendSlow(u, () => pfPayload(x)));
+  else if (a === "media") MD.mine.filter((x) => !x.hub || x.up).forEach((x) => sendSlow(u, () => mdPayload(x)));
   else PF.mine.filter((x) => pfArea(x.kind) === a).forEach((x) => sendSlow(u, () => pfPayload(x)));
 }
 function privRetract(a, u) {
@@ -50,8 +50,9 @@ const HOWTO = [
   ["Mensajes temporales", "Toca el reloj junto al clip y lo que envíes (texto, foto, audio o video) se verá una sola vez. Al salir se desintegra."],
   ["En línea", "Debajo del nombre aparece en línea cuando la otra persona tiene la app abierta. Puedes ocultar tu estado en Actividad."],
   ["Tienda", "En tu perfil, el botón de la tienda te deja vender: pones nombre, y agregas productos con foto, nombre, precio y descripción. Quien entra a tu perfil ve el botón de tienda y puede preguntarte por un producto. En Privacidad eliges quién ve tu tienda."],
-  ["Música y videos", "En el botón + abres Música o Videos. Ahí ves lo que comparten tus contactos y lo público, y en Mis canciones o Mis videos subes lo tuyo (canciones de hasta 90 segundos, videos de hasta 12). En Privacidad eliges quién lo ve."],
+  ["Música y videos", "En el botón + abres Música o Videos. Ahí ves lo que comparten tus contactos y lo público, y en Mis canciones o Mis videos subes lo tuyo (canciones completas de hasta unos 7 MB; videos de hasta 12 segundos). En Privacidad eliges quién lo ve."],
   ["Última conexión", "Debajo del nombre de un chat aparece cuándo se conectó esa persona por última vez. Si ocultas tu estado en Actividad, tampoco se verá tu última conexión."],
+  ["Silenciar, fijar y archivar", "Mantén presionado un chat: se abre su vista previa y debajo aparecen Silenciar, Fijar, Archivar y Eliminar. Un chat silenciado no suena ni envía avisos. Los archivados están en la fila Archivados, arriba de la lista."],
   ["Editar un grupo", "Si creaste el grupo, entra a su información y ahí puedes cambiar el nombre y la foto. Todos los miembros ven el cambio."],
   ["Girasol", "Además del corazón, en fotos, videos, publicaciones y estados puedes dar un girasol. Es un halago, algo más que un me gusta. Solo el autor ve quién se lo dio."],
   ["Responder", "Desliza un mensaje hacia la derecha, o mantenlo presionado y elige Responder. Toca la cita dentro de un mensaje para ir al original."],

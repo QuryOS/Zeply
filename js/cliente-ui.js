@@ -133,13 +133,17 @@ function paintStatus() {
 }
 function paintList() {
   const l = S.ui.list; if (!l) return; l.textContent = "";
-  const chats = Object.values(S.chats).filter((c) => c.last).sort((a, b) => b.ts - a.ts);
-  if (!chats.length) { l.append(h("div", { class: "empty" }, "Todavía no tienes chats.", h("br"), "Toca el lápiz para buscar a alguien por su nombre o su número.")); return; }
+  const all = Object.values(S.chats).filter((c) => c.last), arch = all.filter((c) => c.arch);
+  if (S.showArch && !arch.length) S.showArch = false;
+  const chats = (S.showArch ? arch : all.filter((c) => !c.arch)).sort((a, b) => (b.pin || 0) - (a.pin || 0) || b.ts - a.ts);
+  if (S.showArch) l.append(h("button", { class: "row arch-row", onclick: () => { S.showArch = false; paintList(); } }, icon("back"), h("div", { class: "mid" }, h("div", { class: "t" }, "Archivados"))));
+  else if (arch.length) l.append(h("button", { class: "row arch-row", onclick: () => { S.showArch = true; paintList(); } }, icon("archive"), h("div", { class: "mid" }, h("div", { class: "t" }, "Archivados")), h("span", { class: "hint" }, arch.length)));
+  if (!chats.length && !S.showArch && !arch.length) { l.append(h("div", { class: "empty" }, "Todavía no tienes chats.", h("br"), "Toca el botón + para buscar a alguien por su nombre o su número.")); return; }
   chats.forEach((c) => {
     const e = chatEntity(c.id), ty = S.typing[c.id] && S.typing[c.id].until > Date.now();
     const row = h("button", { class: "row", onclick: () => go("chat", c.id) }, avatarEl(e.av, "av" + (c.id[0] === "u" && isOn(chatKeyOf(c.id)) ? " on" : "")),
       h("div", { class: "mid" }, h("div", { class: "t" }, e.title), h("div", { class: "s", style: ty ? "color:var(--accent)" : "" }, !ty && c.last.ic ? ico(c.last.ic) : null, ty ? h("span", { class: "typing" }, "escribiendo", h("i"), h("i"), h("i")) : c.last.text)),
-      h("div", { class: "r" }, h("span", null, fmtHM(c.last.ts)), c.unread ? h("span", { class: "badge" }, c.unread) : null));
+      h("div", { class: "r" }, h("span", null, fmtHM(c.last.ts)), c.unread ? h("span", { class: "badge" + (c.mute ? " mute" : "") }, c.unread) : null, c.pin || c.mute ? h("span", { class: "flags" }, c.mute ? icon("belloff") : null, c.pin ? icon("pin") : null) : null));
     onHold(row, () => peekChat(c.id)); l.append(row);
   });
 }

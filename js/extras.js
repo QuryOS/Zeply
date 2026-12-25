@@ -54,7 +54,7 @@ function peekChat(cid) {
     h("div", { class: "peek-h" }, avatarEl(ent.av, "av sm"), h("div", { style: "min-width:0" }, h("b", null, ent.title))),
     body);
   card.onclick = () => { openIt = true; closeOverlay(); };
-  const ov = h("div", { class: "peek", onclick: (e) => { if (e.target === ov) closeOverlay(); } }, card);
+  const ov = h("div", { class: "peek", onclick: (e) => { if (e.target === ov) closeOverlay(); } }, card, peekActions(cid, () => closeOverlay()));
   openOverlay(ov, () => { if (openIt) setTimeout(() => go("chat", cid), 0); });
   body.scrollTop = body.scrollHeight;
 }

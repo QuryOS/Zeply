@@ -128,7 +128,26 @@ async function handle(conn, d) {
   if (d.t === "pubdel") { pubs[m.id] = null; KV.set("pub:" + m.id, null); return; }
   if (d.t === "pubget") { const id = String(d.id || "").slice(0, 40); (async () => { let b = pubs[id]; if (b === undefined) { b = (await KV.get("pub:" + id)) || null; pubs[id] = b; } send(conn, { t: "pubget", rid: d.rid, list: b ? [b] : [] }); })(); return; }
   /* musica y videos publicos: metadatos en un indice, el archivo aparte; el feed no lleva los datos pesados */
-  if (d.t === "mlist") { send(conn, { t: "mlist", rid: d.rid, list: medMeta.filter((x) => x.uid === m.id).map((x) => x.id) }); return; }
+  if (d.t === "mlist") { send(conn, { t: "mlist", rid: d.rid, list: medMeta.filter((x) => x.uid === m.id && x.kind !== "song").map((x) => x.id) }); return; }
+  /* canciones completas: el archivo llega cifrado (el servidor no puede oirlo), en trozos, y se guarda aparte */
+  if (d.t === "blist") { send(conn, { t: "blist", rid: d.rid, list: medMeta.filter((x) => x.uid === m.id && x.kind === "song").map((x) => ({ id: x.id, done: !!x.done, pub: !!x.pub })) }); return; }
+  if (d.t === "bput") {
+    const id = String(d.id || ""), i = d.i | 0, n = d.n | 0;
+    if (!id || id.length > 40 || n < 1 || n > 16 || i < 0 || i >= n || typeof d.d !== "string" || d.d.length > 700000) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
+    let x = medMeta.find((y) => y.uid === m.id && y.id === id);
+    if (i === 0) {
+      const mt = d.meta || {}; if (!["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/aac", "audio/x-m4a"].includes(mt.mime)) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
+      if (!x && medMeta.filter((y) => y.uid === m.id && y.kind === "song").length >= 20) { send(conn, { t: "bput", rid: d.rid, list: [0] }); return; }
+      const u = users[m.id], meta = { uid: m.id, id, kind: "song", ts: x ? x.ts : Date.now(), name: String(mt.name || "").slice(0, 60), text: String(mt.text || "").slice(0, 60), dur: Math.min(+mt.dur || 0, 1800), mime: mt.mime, n, done: false, pub: false, an: u ? (u.name + " " + (u.surname || "")).trim() : "" };
+      if (x) Object.assign(x, meta); else { x = meta; medMeta.push(x); while (medMeta.length > 200) medDrop(medMeta.shift()); }
+    }
+    if (!x || x.done || x.n !== n) { send(conn, { t: "bput", rid: d.rid, list: [x && x.done ? 1 : 0] }); return; }
+    KV.set("blob:" + m.id + ":" + id + ":" + i, d.d);
+    if (i === n - 1) { x.done = true; KV.set("medmeta", medMeta); }
+    send(conn, { t: "bput", rid: d.rid, list: [1] }); return;
+  }
+  if (d.t === "bpub") { const x = medMeta.find((y) => y.uid === m.id && y.id === d.id && y.kind === "song"); if (x) { x.pub = !!d.pub; x.mk = x.pub && typeof d.mk === "string" && d.mk.length < 60 ? d.mk : ""; if (!x.pub) delete x.mk; KV.set("medmeta", medMeta); } return; }
+  if (d.t === "bget") { (async () => { const uid = String(d.uid || "").slice(0, 40), id = String(d.id || "").slice(0, 40), x = medMeta.find((y) => y.uid === uid && y.id === id && y.kind === "song" && y.done); const c = x ? await KV.get("blob:" + uid + ":" + id + ":" + (d.i | 0)) : null; send(conn, { t: "bget", rid: d.rid, list: c ? [{ d: c, n: x.n }] : [] }); })(); return; }
   if (d.t === "mput") {
     const it = d.it || {}, song = it.kind === "song", clip = it.kind === "clip";
     if ((!song && !clip) || typeof it.id !== "string" || it.id.length > 40 || typeof it.data !== "string" || it.data.length > (song ? 720000 : 1700000) || String(it.poster || "").length > 60000) return;
@@ -136,14 +155,15 @@ async function handle(conn, d) {
     const mine = medMeta.filter((x) => x.uid === m.id); if (mine.some((x) => x.id === it.id)) return; if (mine.filter((x) => x.kind === it.kind).length >= (song ? 30 : 15)) return;
     const u = users[m.id], meta = { uid: m.id, id: it.id, kind: it.kind, ts: Date.now(), name: String(it.name || "").slice(0, 60), text: String(it.text || "").slice(0, 60), dur: Math.min(+it.dur || 0, 120), poster: String(it.poster || ""), an: u ? (u.name + " " + (u.surname || "")).trim() : "" };
     KV.set("med:" + m.id + ":" + it.id, { id: it.id, kind: it.kind, mime: it.mime, data: it.data, poster: meta.poster, dur: meta.dur, name: meta.name, text: meta.text, ts: meta.ts });
-    medMeta.push(meta); while (medMeta.length > 200) { const o = medMeta.shift(); KV.set("med:" + o.uid + ":" + o.id, null); }
+    medMeta.push(meta); while (medMeta.length > 200) medDrop(medMeta.shift());
     KV.set("medmeta", medMeta); return;
   }
-  if (d.t === "mdel") { const i = medMeta.findIndex((x) => x.uid === m.id && x.id === d.id); if (i >= 0) { medMeta.splice(i, 1); KV.set("med:" + m.id + ":" + d.id, null); KV.set("medmeta", medMeta); } return; }
-  if (d.t === "mfeed") { const k = d.kind === "clip" ? "clip" : "song"; send(conn, { t: "mfeed", rid: d.rid, list: medMeta.filter((x) => x.kind === k).slice(-40).reverse() }); return; }
+  if (d.t === "mdel") { const i = medMeta.findIndex((x) => x.uid === m.id && x.id === d.id); if (i >= 0) { medDrop(medMeta[i]); medMeta.splice(i, 1); KV.set("medmeta", medMeta); } return; }
+  if (d.t === "mfeed") { const k = d.kind === "clip" ? "clip" : "song"; send(conn, { t: "mfeed", rid: d.rid, list: medMeta.filter((x) => x.kind === k && (k === "clip" || (x.pub && x.done))).slice(-40).reverse() }); return; }
   if (d.t === "mget") { (async () => { const it = await KV.get("med:" + String(d.uid || "").slice(0, 40) + ":" + String(d.id || "").slice(0, 40)); send(conn, { t: "mget", rid: d.rid, list: it ? [it] : [] }); })(); return; }
   if (d.t === "vis") { me.hide = !!d.hide; saveUsers(); return; }
   if (d.t === "away") { m.away = !!d.v; if (d.v && users[m.id]) { users[m.id].seen = Date.now(); saveUsers(); } return; }
+  if (d.t === "mutes") { if (users[m.id]) { users[m.id].mutes = Array.isArray(d.list) ? d.list.slice(0, 300).map((x) => String(x).slice(0, 60)) : []; saveUsers(); } return; }
   if (d.t === "seen") { const ids = Array.isArray(d.ids) ? d.ids.slice(0, 60) : []; send(conn, { t: "seen", rid: d.rid, list: ids.map((i) => users[i]).filter((u) => u && !u.hide && !u.banned && u.seen).map((u) => ({ id: u.id, ts: u.seen })) }); return; }
   if (d.t === "ack") {
     const ids = Array.isArray(d.ids) ? d.ids : [];
@@ -153,13 +173,14 @@ async function handle(conn, d) {
   if (d.t === "push") {
     const u = users[me.id]; if (!u) return;
     const s = d.sub;
-    if (s && typeof s.endpoint === "string" && /^https:\/\//.test(s.endpoint) && s.endpoint.length < 1200) u.push = { endpoint: s.endpoint }; else delete u.push;
+    if (s && typeof s.endpoint === "string" && /^https:\/\//.test(s.endpoint) && s.endpoint.length < 1200) u.push = { endpoint: s.endpoint, keys: s.keys && typeof s.keys.p256dh === "string" && typeof s.keys.auth === "string" && s.keys.p256dh.length < 130 && s.keys.auth.length < 40 ? { p256dh: s.keys.p256dh, auth: s.keys.auth } : undefined }; else delete u.push;
     saveUsers(); render(); return;
   }
   if (d.t === "send") {
     pulse();
     const e = d.env;
     if (!e || typeof e.id !== "string" || e.id.length > 40 || e.from !== me.id || !Array.isArray(e.to) || e.to.length > 100 || typeof e.ct !== "string" || e.ct.length > 2300000 || typeof e.iv !== "string" || typeof e.sig !== "string") { send(conn, { t: "err", code: "bad", id: e && e.id }); return; }
+    if (e.pv && !(e.pv.iv && e.pv.ct && String(e.pv.iv).length < 40 && String(e.pv.ct).length < 700)) delete e.pv;
     const size = e.ct.length + 300, miss = [];
     for (const uid of e.to) {
       const u = users[uid];
@@ -173,7 +194,8 @@ async function handle(conn, d) {
         while (box.length > cfg.maxMsgs || total > cfg.maxBytes) { total -= box.shift().size; }
         saveMail(uid);
       }
-      if (c) { send(c, { t: "msg", env: e }); if (e.n) setTimeout(() => { if ((mail[uid] || []).some((it) => it.env.id === e.id)) ping(uid); }, 6000); } else if (e.n) ping(uid);
+      const quiet = (users[uid].mutes || []).includes(e.g ? "g:" + e.g : e.from);
+      if (c) { send(c, { t: "msg", env: e }); if (e.n && !quiet) setTimeout(() => { if ((mail[uid] || []).some((it) => it.env.id === e.id)) ping(uid, false, e); }, 6000); } else if (e.n && !quiet) ping(uid, false, e);
     }
     send(conn, { t: "sent", id: e.id, miss }); render(); return;
   }
@@ -229,17 +251,19 @@ function pulse() {
 }
 
 /* ---------- avisos push: solo se manda un ping vacio a la funcion de Cloudflare ---------- */
-async function ping(uid, force) {
+async function ping(uid, force, env) {
   const u = users[uid], p = cfg.push;
-  if (!u || !u.push || !p || !p.url || (!force && Date.now() - (lastPing[uid] || 0) < 30000)) return null;
-  lastPing[uid] = Date.now();
+  const lk = uid + "|" + (env ? env.g || env.from : "");
+  if (!u || !u.push || !p || !p.url || (!force && Date.now() - (lastPing[lk] || 0) < 8000)) return null;
+  lastPing[lk] = Date.now();
   let res = { ok: false, why: "" };
   try {
-    const r = await fetch(p.url, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, p.token ? { Authorization: "Bearer " + p.token } : {}), body: JSON.stringify({ endpoint: u.push.endpoint }) });
+    const r = await fetch(p.url, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, p.token ? { Authorization: "Bearer " + p.token } : {}), body: JSON.stringify({ endpoint: u.push.endpoint, keys: u.push.keys, pv: env && env.pv, from: env && env.from, g: env && env.g, id: env && env.id }) });
     const j = await r.json().catch(() => ({}));
     if (j.status === 404 || j.status === 410) { delete u.push; saveUsers(); render(); }
     const st = j.status || r.status; res = { ok: r.ok && st < 300, status: st, why: pushWhy(st, j) };
   } catch (e) { res = { ok: false, status: 0, why: "La función no respondió. Casi siempre es porque falló por dentro (claves VAPID mal pegadas) o con código viejo. Pega el worker.js nuevo, revisa las dos claves y vuelve a tocar Conectar." }; }
+  if (!res.ok && !force && (!res.status || res.status >= 500 || res.status === 429)) { await new Promise((r) => setTimeout(r, 4000)); delete lastPing[lk]; pushStat.retry = (pushStat.retry || 0) + 1; return ping(uid, true, env); }
   pushStat.sent++; if (!res.ok) { pushStat.fail++; pushStat.last = res; } else pushStat.last = null;
   paintPush(); return res;
 }
@@ -255,6 +279,7 @@ function pushWhy(st, j) {
   return "Respuesta " + st + " del servicio de avisos." + d;
 }
 const pubs = {}; let medMeta = [];
+function medDrop(o) { if (o.kind === "song") for (let i = 0; i < (o.n || 0); i++) KV.set("blob:" + o.uid + ":" + o.id + ":" + i, null); else KV.set("med:" + o.uid + ":" + o.id, null); }
 const pushStat = { sent: 0, fail: 0, last: null };
 function paintPush() {
   const p = cfg.push || {}, n = Object.values(users).filter((u) => u.push).length;
