@@ -69,7 +69,7 @@ function onConn(conn) {
   conn._m = { id: null, authed: false, nonce: null, win: Date.now(), n: 0 };
   conn.on("open", () => { try { conn.send({ t: "info", ttlH: cfg.ttlH, vapid: pushKey() }); } catch (e) {} });
   conn.on("data", (d) => { try { handle(conn, d); } catch (e) { console.error(e); } });
-  conn.on("close", () => { if (conn._m.id && online[conn._m.id] === conn) delete online[conn._m.id]; render(); });
+  conn.on("close", () => { if (conn._m.id && online[conn._m.id] === conn) { delete online[conn._m.id]; if (users[conn._m.id]) { users[conn._m.id].seen = Date.now(); saveUsers(); } } render(); });
   conn.on("error", () => {});
 }
 const pushKey = () => (cfg.push && cfg.push.url && cfg.push.key) || "";
@@ -127,8 +127,24 @@ async function handle(conn, d) {
   if (d.t === "pubput") { const s = d.b ? JSON.stringify(d.b) : ""; if (!s || s.length > 3300000) return; pubs[m.id] = d.b; KV.set("pub:" + m.id, d.b); return; }
   if (d.t === "pubdel") { pubs[m.id] = null; KV.set("pub:" + m.id, null); return; }
   if (d.t === "pubget") { const id = String(d.id || "").slice(0, 40); (async () => { let b = pubs[id]; if (b === undefined) { b = (await KV.get("pub:" + id)) || null; pubs[id] = b; } send(conn, { t: "pubget", rid: d.rid, list: b ? [b] : [] }); })(); return; }
+  /* musica y videos publicos: metadatos en un indice, el archivo aparte; el feed no lleva los datos pesados */
+  if (d.t === "mlist") { send(conn, { t: "mlist", rid: d.rid, list: medMeta.filter((x) => x.uid === m.id).map((x) => x.id) }); return; }
+  if (d.t === "mput") {
+    const it = d.it || {}, song = it.kind === "song", clip = it.kind === "clip";
+    if ((!song && !clip) || typeof it.id !== "string" || it.id.length > 40 || typeof it.data !== "string" || it.data.length > (song ? 720000 : 1700000) || String(it.poster || "").length > 60000) return;
+    if (!(song ? ["audio/webm", "audio/ogg", "audio/mp4"] : ["video/webm", "video/mp4"]).includes(it.mime)) return;
+    const mine = medMeta.filter((x) => x.uid === m.id); if (mine.some((x) => x.id === it.id)) return; if (mine.filter((x) => x.kind === it.kind).length >= (song ? 30 : 15)) return;
+    const u = users[m.id], meta = { uid: m.id, id: it.id, kind: it.kind, ts: Date.now(), name: String(it.name || "").slice(0, 60), text: String(it.text || "").slice(0, 60), dur: Math.min(+it.dur || 0, 120), poster: String(it.poster || ""), an: u ? (u.name + " " + (u.surname || "")).trim() : "" };
+    KV.set("med:" + m.id + ":" + it.id, { id: it.id, kind: it.kind, mime: it.mime, data: it.data, poster: meta.poster, dur: meta.dur, name: meta.name, text: meta.text, ts: meta.ts });
+    medMeta.push(meta); while (medMeta.length > 200) { const o = medMeta.shift(); KV.set("med:" + o.uid + ":" + o.id, null); }
+    KV.set("medmeta", medMeta); return;
+  }
+  if (d.t === "mdel") { const i = medMeta.findIndex((x) => x.uid === m.id && x.id === d.id); if (i >= 0) { medMeta.splice(i, 1); KV.set("med:" + m.id + ":" + d.id, null); KV.set("medmeta", medMeta); } return; }
+  if (d.t === "mfeed") { const k = d.kind === "clip" ? "clip" : "song"; send(conn, { t: "mfeed", rid: d.rid, list: medMeta.filter((x) => x.kind === k).slice(-40).reverse() }); return; }
+  if (d.t === "mget") { (async () => { const it = await KV.get("med:" + String(d.uid || "").slice(0, 40) + ":" + String(d.id || "").slice(0, 40)); send(conn, { t: "mget", rid: d.rid, list: it ? [it] : [] }); })(); return; }
   if (d.t === "vis") { me.hide = !!d.hide; saveUsers(); return; }
-  if (d.t === "away") { m.away = !!d.v; return; }
+  if (d.t === "away") { m.away = !!d.v; if (d.v && users[m.id]) { users[m.id].seen = Date.now(); saveUsers(); } return; }
+  if (d.t === "seen") { const ids = Array.isArray(d.ids) ? d.ids.slice(0, 60) : []; send(conn, { t: "seen", rid: d.rid, list: ids.map((i) => users[i]).filter((u) => u && !u.hide && !u.banned && u.seen).map((u) => ({ id: u.id, ts: u.seen })) }); return; }
   if (d.t === "ack") {
     const ids = Array.isArray(d.ids) ? d.ids : [];
     if (mail[me.id]) { mail[me.id] = mail[me.id].filter((it) => !ids.includes(it.env.id)); saveMail(me.id); render(); }
@@ -238,7 +254,7 @@ function pushWhy(st, j) {
   if (st === 413 || st === 429) return "Demasiados avisos seguidos (" + st + "). Se reintenta solo.";
   return "Respuesta " + st + " del servicio de avisos." + d;
 }
-const pubs = {};
+const pubs = {}; let medMeta = [];
 const pushStat = { sent: 0, fail: 0, last: null };
 function paintPush() {
   const p = cfg.push || {}, n = Object.values(users).filter((u) => u.push).length;
@@ -311,6 +327,7 @@ setInterval(render, 5000);
   const c = await KV.get("cfg"); if (c) cfg = Object.assign(cfg, c);
   if (!cfg.push) cfg.push = { url: "", token: "", key: "" }; $("pk-url").value = cfg.push.url || ""; $("pk-token").value = cfg.push.token || "";
   users = (await KV.get("users")) || {};
+  medMeta = (await KV.get("medmeta")) || [];
   for (const id of Object.keys(users)) mail[id] = (await KV.get("mail:" + id)) || [];
   cfg.code = slug(CONFIG.SALA); $("ttl").value = String(cfg.ttlH); $("maxmsgs").value = String(cfg.maxMsgs);
   setPill(false, "Cerrado"); render(); purge(false);

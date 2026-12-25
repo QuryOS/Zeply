@@ -560,3 +560,23 @@ img, video, canvas { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .pv-big { width: 100%; max-height: 52vh; object-fit: contain; border-radius: 12px; background: var(--panel); } .pd-h { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-size: 1.1rem; } .pd-pr { color: var(--accent); font-weight: 800; } .pd-t { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .btn.danger { color: #e5484d; border-color: currentColor; }
 .sk-body.pk textarea, .sk-body.pk input[type=text] { width: 100%; }
+
+/* musica y videos compartidos */
+.md-tabs { display: flex; gap: 6px; padding: 4px 12px 8px; overflow-x: auto; } .md-tabs button { flex: 1; padding: 9px 12px; border-radius: 999px; background: var(--surface, rgba(128,128,128,.14)); font-weight: 600; font-size: 14px; white-space: nowrap; } .md-tabs button[aria-selected=true] { background: var(--accent); color: var(--accent-fg); }
+.md-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 12px 90px; display: flex; flex-direction: column; gap: 4px; } .md-list.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-content: start; }
+.md-empty { text-align: center; color: var(--muted); padding: 40px 0; grid-column: 1 / -1; margin: 0; }
+.md-row { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-radius: 14px; } .md-row.on { background: rgba(128,128,128,.12); }
+.md-pb { flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; } .md-pb svg { width: 20px; height: 20px; fill: currentColor; stroke: currentColor; } .md-pb.load { opacity: .5; animation: pulse 1s infinite; }
+.md-t { flex: 1; min-width: 0; display: grid; gap: 2px; } .md-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .md-t span { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-mo { flex: none; width: 36px; height: 36px; display: grid; place-items: center; color: var(--muted); } .md-mo svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; }
+.md-tile { display: grid; gap: 6px; min-width: 0; } .md-th { position: relative; aspect-ratio: 3 / 4; border-radius: 14px; overflow: hidden; background: #111; display: grid; place-items: center; } .md-th img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.md-pi { position: relative; width: 44px; height: 44px; border-radius: 50%; background: rgba(0,0,0,.5); color: #fff; display: grid; place-items: center; } .md-pi svg { width: 20px; height: 20px; fill: currentColor; stroke: currentColor; } .md-th em { position: absolute; right: 8px; bottom: 6px; font-style: normal; font-size: 12px; color: #fff; background: rgba(0,0,0,.55); padding: 2px 7px; border-radius: 999px; }
+.md-tc { display: flex; align-items: center; gap: 4px; }
+.md-mini { position: absolute; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); background: var(--bg); border: 1px solid rgba(128,128,128,.3); border-radius: 16px; box-shadow: 0 6px 22px rgba(0,0,0,.25); overflow: hidden; } .md-mini[hidden] { display: none; }
+.md-mb { height: 3px; background: rgba(128,128,128,.25); } .md-mb i { display: block; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+.md-mr { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; } .md-mr b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .md-pl { width: 40px; height: 40px; display: grid; place-items: center; } .md-pl svg { width: 22px; height: 22px; fill: currentColor; stroke: currentColor; }
+.md-vp { background: #000; color: #fff; } .md-vw { flex: 1; min-height: 0; display: grid; place-items: center; position: relative; } .md-vid { width: 100%; max-height: 100%; background: #000; } .md-vm { position: absolute; color: #ddd; }
+.sk-body.pk input[type=text] + input[type=text] { margin-top: 0; }
+.md-add { margin-left: auto; } @keyframes pulse { 50% { opacity: .9; transform: scale(.94); } }
+
+.fabwrap, .fab-menu { pointer-events: none; } .fabwrap .fab { pointer-events: auto; }

@@ -68,13 +68,14 @@ function songPick() {
   const inp = h("input", { type: "file", accept: "audio/*", style: "display:none" }); document.body.append(inp);
   inp.onchange = () => { const f = inp.files[0]; inp.remove(); if (f) songEditor(f); }; inp.click();
 }
-async function songEditor(file) {
+async function songEditor(file, cb, opt) {
+  opt = opt || {}; const CLIP = opt.len || 60, CAP = opt.cap || 560000;
   const AC = window.AudioContext || window.webkitAudioContext; let ctx, buf, src = null, dead = false, busy = true;
   const fill = h("i"), btxt = h("b", null, "Leyendo el audio…"), bsub = h("span", { class: "hint" }, "Espera un momento, no cierres esta pantalla.");
   const busyL = h("div", { class: "song-busy" }, h("div", { class: "song-bx" }, ico("music"), btxt, h("div", { class: "song-bar on" }, fill), bsub));
   const body = h("div", { class: "sk-body pk" });
   const closeX = h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: () => { if (!busy) closeOverlay(); } }, icon("close"));
-  const ov = h("div", { class: "sk-ed" }, h("div", { class: "stc-top" }, closeX, h("span", { class: "stc-n" }, "Música del perfil")), body, busyL);
+  const ov = h("div", { class: "sk-ed" }, h("div", { class: "stc-top" }, closeX, h("span", { class: "stc-n" }, opt.title || "Música del perfil")), body, busyL);
   const stopP = () => { if (src) { try { src.stop(); } catch (e) {} src = null; } if (prev) prev.textContent = "Escuchar"; };
   const killCtx = () => { try { ctx && ctx.state !== "closed" && ctx.close().catch(() => {}); } catch (e) {} };
   let prev = null;
@@ -82,7 +83,7 @@ async function songEditor(file) {
   try { ctx = new AC(); buf = await ctx.decodeAudioData(await file.arrayBuffer()); } catch (e) { S.ov && S.ov.el === ov && (S.ov.lock = false, closeOverlay()); toast("No pude leer ese audio."); return; }
   if (dead) return;
   fill.classList.remove("ind"); busy = false; if (S.ov) S.ov.lock = false; busyL.hidden = true;
-  const CLIP = 60, dur = buf.duration, len = Math.min(CLIP, dur), maxStart = Math.max(0, dur - len);
+  const dur = buf.duration, len = Math.min(CLIP, dur), maxStart = Math.max(0, dur - len);
   const fmt = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
   const rng = h("input", { type: "range", id: "song-start", min: 0, max: Math.floor(maxStart), step: 1, value: 0, "aria-label": "Inicio del fragmento" });
   const lab = h("div", { class: "hint", id: "song-lab" }); const upd = () => { lab.textContent = "Desde " + fmt(+rng.value) + " hasta " + fmt(+rng.value + len); }; rng.oninput = () => { stopP(); upd(); }; upd();
@@ -99,12 +100,15 @@ async function songEditor(file) {
       if (dead) return;
       btxt.textContent = "Guardando…"; fill.style.transform = "scaleX(1)";
       const blob = new Blob(ch, { type: mr.mimeType || "audio/webm" }), d = toB64(new Uint8Array(await blob.arrayBuffer()));
-      if (d.length >= 560000) { toast("El fragmento es demasiado pesado."); busy = false; S.ov.lock = false; busyL.hidden = true; return; }
-      S.me.song = { n: clean(file.name.replace(/\.[^.]+$/, ""), 40) || "Canción", m: blob.type.split(";")[0] || "audio/webm", d }; persist.me(); pushProfile(); musicStop();
-      busy = false; S.ov.lock = false; closeOverlay(); toast("Música del perfil lista."); if (S.view === "profile") renderProfile(S.param);
+      if (d.length >= CAP) { toast("El fragmento es demasiado pesado."); busy = false; S.ov.lock = false; busyL.hidden = true; return; }
+      const r = { n: clean(opt.meta ? tIn.value : file.name.replace(/\.[^.]+$/, ""), 60) || "Canción", a: opt.meta ? clean(aIn.value, 60) : "", m: blob.type.split(";")[0] || "audio/webm", d, l: Math.round(len) };
+      busy = false; S.ov.lock = false; closeOverlay();
+      if (cb) cb(r); else { S.me.song = { n: r.n.slice(0, 40), m: r.m, d: r.d }; persist.me(); pushProfile(); musicStop(); toast("Música del perfil lista."); if (S.view === "profile") renderProfile(S.param); }
     } catch (e) { toast("No pude preparar el audio."); busy = false; if (S.ov) S.ov.lock = false; busyL.hidden = true; }
   } }, "Listo");
-  body.append(h("div", { class: "song-n" }, ico("music"), h("b", null, clean(file.name, 60))), h("div", { class: "hint" }, "Duración " + fmt(dur) + (dur > CLIP ? ". Se usa 1 minuto." : "")), rng, lab, prev, ok);
+  const tIn = h("input", { id: "song-title", type: "text", maxlength: 60, placeholder: "Título", value: clean(file.name.replace(/\.[^.]+$/, ""), 60), "aria-label": "Título" }), aIn = h("input", { id: "song-artist", type: "text", maxlength: 60, placeholder: "Artista (opcional)", "aria-label": "Artista" });
+  if (opt.meta) body.append(tIn, aIn);
+  body.append(h("div", { class: "song-n" }, ico("music"), h("b", null, clean(file.name, 60))), h("div", { class: "hint" }, "Duración " + fmt(dur) + (dur > CLIP ? ". Se usa " + (CLIP === 60 ? "1 minuto" : CLIP + " segundos") + "." : "")), rng, lab, prev, ok);
 }
 
 /* ---------- compartir publicaciones ---------- */
@@ -118,7 +122,7 @@ function sharePost(x, c) {
 function sharePick(text, via) {
   const rows = [];
   Object.values(S.contacts).filter((c) => !c.vis).sort((a, b) => fullName(a).localeCompare(fullName(b))).forEach((c) => rows.push(["u:" + c.id, avatarEl(c, "av sm"), fullName(c)]));
-  Object.values(S.groups).forEach((g) => rows.push(["g:" + g.id, avatarEl({ id: g.id, name: g.name }, "av sm"), g.name]));
+  Object.values(S.groups).forEach((g) => rows.push(["g:" + g.id, avatarEl({ id: g.id, name: g.name, avatar: g.avatar }, "av sm"), g.name]));
   const send = async (cid) => { closeOverlay(); await sendMessage(cid, { k: "share", text: String(text).slice(0, 1000), via: clean(via, 60) }); toast("Publicación enviada."); };
   const ov = h("div", { class: "sk-ed" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: closeOverlay }, icon("close")), h("span", { class: "stc-n" }, "Enviar a")),
     h("div", { class: "sk-body pk" }, rows.length ? rows.map(([cid, av, nm]) => h("button", { class: "pick-row", type: "button", onclick: () => send(cid) }, av, h("span", null, nm))) : h("p", { class: "hint" }, "Aún no tienes chats.")));
@@ -176,6 +180,8 @@ async function presPoll() {
   const ids = Object.keys(S.contacts).filter((i) => !S.contacts[i].vis).slice(0, 60); if (!ids.length) return;
   const list = await hubReq({ t: "presence", ids }); if (!Array.isArray(list)) return;
   const old = S.on ? [...S.on].sort().join() : "", now = list.slice().sort().join(); S.on = new Set(list);
+  const off = ids.filter((i) => !S.on.has(i)); S.lastSeen = S.lastSeen || {};
+  if (off.length && S.view === "chat") { const sl = await hubReq({ t: "seen", ids: off }); if (Array.isArray(sl)) { sl.forEach((x) => { S.lastSeen[x.id] = x.ts; }); refreshHeader(); } }
   if (old !== now && (S.view === "list" || S.view === "chat")) { if (S.view === "list") paintList(); else refreshHeader(); }
 }
 setInterval(presPoll, 20000);
@@ -213,6 +219,19 @@ function sunBtn(x, owner, mine) {
 function reacts(x, owner, mine) { const a = heartBtn(x, owner, mine), b = sunBtn(x, owner, mine); return a || b ? h("div", { class: "rx" }, a, b) : null; }
 
 /* ---------- perfil publico alojado en el servidor: se ve aunque yo no este conectado ---------- */
+/* reparacion: una version anterior guardo un resumen en S.me.pubSig (la clave publica de firma). Se recupera del servidor y se avisa a los grupos */
+let idRep = false;
+async function identityRepair() {
+  if (!S.me || idRep || validB64(S.me.pubSig)) return; idRep = true;
+  try {
+    const l = await hubReq({ t: "users", ids: [S.me.id] }), cd = l && l[0];
+    if (!cd || !validB64(cd.pubSig) || (await idFromPubSig(cd.pubSig)) !== S.me.id) return;
+    S.me.pubSig = cd.pubSig; if (!validB64(S.me.pubEnc)) S.me.pubEnc = cd.pubEnc; S.me.pubHash = ""; persist.me();
+    for (const g of Object.values(S.groups)) { const i = g.members.findIndex((m) => m.id === S.me.id); if (i >= 0) g.members[i] = cardOf(S.me); }
+    persist.groups();
+    for (const g of Object.values(S.groups)) if (g.creator === S.me.id) await inviteAll(g.id, g.members.map((m) => m.id).filter((i) => i !== S.me.id));
+  } finally { idRep = false; }
+}
 const hashS = (s) => { let x = 5381; for (let i = 0; i < s.length; i++) x = ((x << 5) + x + s.charCodeAt(i)) | 0; return s.length + ":" + x; };
 function pubBundle() {
   const areas = PRIV_AREAS.map((x) => x[0]).filter(privPublic); if (!areas.length) return null;
@@ -223,14 +242,14 @@ function pubBundle() {
 }
 const pubSig = (b) => { const p = b.prof, t = (s) => (s ? s.length + ":" + s.slice(-24) : "0"); return [p.name, p.surname, p.bio, p.city, p.work, p.school, p.birth, p.fx, p.fxs, p.share, JSON.stringify(p.shop), t(p.cover), t(p.avatarHd), t(p.avatar), p.song ? t(p.song.d) : "0"].join("|") + "#" + b.items.map((x) => [x.id, x.kind, x.ts, x.name, x.price, (x.text || "").length, (x.data || "").length, (x.data || "").slice(-16)].join(",")).join(";"); };
 let pubT = 0;
-function pubSyncSoon(force) { clearTimeout(pubT); pubT = setTimeout(() => pubSync(force), 4000); }
+function pubSyncSoon(force) { clearTimeout(pubT); pubT = setTimeout(() => pubSync(force), 4000); if (typeof mdReconcileSoon === "function") mdReconcileSoon(); }
 function pubSync(force) {
   if (!S.me || !S.hubOk) return; const b = pubBundle(), sig = b ? hashS(pubSig(b)) : "none";
-  if (!force && S.me.pubSig === sig) return;
+  if (!force && S.me.pubHash === sig) return;
   if (b) hubSend({ t: "pubput", b }); else hubSend({ t: "pubdel" });
-  S.me.pubSig = sig; persist.me();
+  S.me.pubHash = sig; persist.me();
 }
-async function pubInit() { const l = await hubReq({ t: "pubget", id: S.me.id }); const has = Array.isArray(l) && l[0]; const b = pubBundle(); if (b && !has) pubSync(true); else if (!b && has) pubSync(true); else pubSync(false); }
+async function pubInit() { if (typeof mdReconcileSoon === "function") mdReconcileSoon(); const l = await hubReq({ t: "pubget", id: S.me.id }); const has = Array.isArray(l) && l[0]; const b = pubBundle(); if (b && !has) pubSync(true); else if (!b && has) pubSync(true); else pubSync(false); }
 const PUBF = {};
 async function pubFetch(uid) {
   if (Date.now() - (PUBF[uid] || 0) < 45000 || !S.hubOk) return; PUBF[uid] = Date.now();
@@ -244,7 +263,7 @@ async function pubFetch(uid) {
 }
 
 /* ---------- boton de acciones con burbujas ---------- */
-const FAB_ITEMS = [["Nuevo chat", "pen", () => go("search")], ["Nuevo grupo", "group", () => go("group", {})], ["Ajustes", "gear", () => go("settings")]];
+const FAB_ITEMS = [["Nuevo chat", "pen", () => go("search")], ["Nuevo grupo", "group", () => go("group", {})], ["Música", "music", () => mediaView("song")], ["Videos", "video", () => mediaView("clip")], ["Ajustes", "gear", () => go("settings")]];
 function fabDial() {
   let open = false; const f = document.createDocumentFragment();
   const set = (v) => { open = v; wrap.classList.toggle("open", v); scrim.classList.toggle("open", v); main.setAttribute("aria-expanded", v ? "true" : "false"); };

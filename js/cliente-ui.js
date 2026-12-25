@@ -41,7 +41,7 @@ function avatarEl(e, cls) {
 }
 function chatEntity(cid) {
   if (cid[0] === "u") { const c = S.contacts[chatKeyOf(cid)] || { id: chatKeyOf(cid), name: "Desconocido", surname: "" }; return { title: fullName(c), av: c }; }
-  const g = S.groups[chatKeyOf(cid)] || { id: chatKeyOf(cid), name: "Grupo" }; return { title: g.name, av: { id: g.id, name: g.name, surname: "" } };
+  const g = S.groups[chatKeyOf(cid)] || { id: chatKeyOf(cid), name: "Grupo" }; return { title: g.name, av: { id: g.id, name: g.name, surname: "", avatar: g.avatar || "" } };
 }
 
 /* ---------- registro ---------- */
@@ -194,12 +194,16 @@ function paintMsgs(stick) {
   });
   if (stick) el.scrollTop = el.scrollHeight; else if (near) el.scrollTo({ top: el.scrollHeight, behavior: fresh ? "smooth" : "auto" });
 }
+function seenText(ts) {
+  const d = new Date(ts), n = new Date(), hm = fmtHM(ts), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = Math.round((day(n) - day(d)) / 86400000);
+  return "últ. vez " + (diff <= 0 ? "hoy " + hm : diff === 1 ? "ayer " + hm : d.getDate() + "/" + (d.getMonth() + 1) + " " + hm);
+}
 function refreshHeader() {
   const sub = S.ui.sub; if (!sub || S.view !== "chat") return; const cid = S.param, ty = S.typing[cid], on = cid[0] === "u" && isOn(chatKeyOf(cid));
   sub.textContent = ""; if (S.ui.hav) S.ui.hav.classList.toggle("on", on);
   if (ty && ty.until > Date.now()) sub.append(h("span", { class: "typing" }, (cid[0] === "g" ? fullName(S.contacts[ty.who]) + " está escribiendo" : "escribiendo"), h("i"), h("i"), h("i")));
   else if (on) sub.append(h("span", { class: "onl" }, "en línea"));
-  else sub.textContent = cid[0] === "u" ? ((S.contacts[chatKeyOf(cid)] || {}).number || "") : ((S.groups[chatKeyOf(cid)] || { members: [] }).members.length + " miembros");
+  else sub.textContent = cid[0] === "u" ? (S.lastSeen && S.lastSeen[chatKeyOf(cid)] ? seenText(S.lastSeen[chatKeyOf(cid)]) : (S.contacts[chatKeyOf(cid)] || {}).number || "") : ((S.groups[chatKeyOf(cid)] || { members: [] }).members.length + " miembros");
 }
 async function attach(cid, file, tmp, cap) {
   try {
@@ -332,7 +336,25 @@ async function createGroup(name, ids) {
   ensureChat("g:" + gid); sysMsg("g:" + gid, "Creaste el grupo “" + name + "”"); persist.groups();
   await inviteAll(gid, ids); return gid;
 }
-const groupPayload = (g) => ({ k: "ginv", g: { id: g.id, name: g.name, creator: g.creator, key: g.key, members: g.members } });
+const groupPayload = (g) => ({ k: "ginv", g: { id: g.id, name: g.name, creator: g.creator, key: g.key, members: g.members, avatar: g.avatar || "" } });
+const validGAv = (s) => typeof s === "string" && s.length < 24000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(s);
+/* el creador cambia nombre o foto y todos los miembros lo reciben */
+async function groupEdit(gid, ch) {
+  const g = S.groups[gid]; if (!g || g.creator !== S.me.id) return;
+  if (ch.name && clean(ch.name, 40) && clean(ch.name, 40) !== g.name) { g.name = clean(ch.name, 40); sysMsg("g:" + gid, "Cambiaste el nombre del grupo a “" + g.name + "”"); }
+  if (ch.avatar !== undefined && (ch.avatar === "" || validGAv(ch.avatar)) && ch.avatar !== (g.avatar || "")) { g.avatar = ch.avatar; sysMsg("g:" + gid, ch.avatar ? "Cambiaste la foto del grupo" : "Quitaste la foto del grupo"); }
+  persist.groups(); persist.chats(); refreshUI();
+  const pl = { k: "gedit", g: gid, name: g.name, avatar: g.avatar || "" };
+  for (const m of g.members) if (m.id !== S.me.id) await sendRaw(m.id, pl);
+}
+function groupRename(g) {
+  const inp = h("input", { id: "g-name", type: "text", maxlength: 40, value: g.name, "aria-label": "Nombre del grupo" });
+  const ok = h("button", { class: "stc-save", type: "button", onclick: () => { const n = clean(inp.value, 40); if (!n) return toast("Escribe un nombre."); closeOverlay(); groupEdit(g.id, { name: n }); setTimeout(() => S.view === "profile" && renderProfile(S.param), 50); } }, "Guardar");
+  openOverlay(h("div", { class: "sk-ed" }, h("div", { class: "stc-top" }, h("button", { class: "stc-x", "aria-label": "Cerrar", onclick: closeOverlay }, icon("close")), h("span", { class: "stc-n" }, "Nombre del grupo")), h("div", { class: "sk-body pk" }, inp, ok)));
+}
+function groupPhoto(g) {
+  pickImage(async (f) => { const d = await cropImage(f, { aspect: 1, out: [320, 320], q: 0.8, max: 60000, round: true, title: "Foto del grupo" }); if (!d) return; const t = await thumbOf(d, 128, 0.7); if (!validGAv(t)) return toast("La foto es muy pesada."); await groupEdit(g.id, { avatar: t }); S.view === "profile" && renderProfile(S.param); });
+}
 async function inviteAll(gid, uids) { for (const uid of uids) await sendRaw(uid, groupPayload(S.groups[gid])); }
 async function addMembers(gid, ids) {
   const g = S.groups[gid]; ids.forEach((i) => g.members.push(cardOf(S.contacts[i]))); persist.groups();
@@ -362,9 +384,12 @@ function renderProfile(p) {
   if (p.t === "g") {
     const g = S.groups[p.id]; if (!g) return back();
     const me = g.creator === S.me.id;
-    v.append(bar("Grupo"), h("div", { class: "scroll" }, h("div", { class: "form" }, h("div", { style: "display:flex;gap:14px;align-items:center" }, avatarEl({ id: g.id, name: g.name }, "av"), h("div", null, h("h2", { style: "margin:0" }, g.name), h("div", { class: "hint" }, g.members.length + " miembros"))),
+    v.append(bar("Grupo"), h("div", { class: "scroll" }, h("div", { class: "form" }, h("div", { style: "display:flex;gap:14px;align-items:center" }, avatarEl({ id: g.id, name: g.name, avatar: g.avatar }, "av"), h("div", null, h("h2", { style: "margin:0" }, g.name), h("div", { class: "hint" }, g.members.length + " miembros"))),
       h("div", { class: "panel", style: "padding:4px 0" }, g.members.map((m) => h("div", { class: "row", style: "cursor:default" }, avatarEl(m, "av sm"), h("div", { class: "mid" }, h("div", { class: "t" }, m.id === S.me.id ? "Tú" : fullName(S.contacts[m.id] || m)), h("div", { class: "s" }, m.id === g.creator ? "Creador" : m.number || ""))))),
       me ? h("button", { class: "btn ghost", onclick: () => go("group", { add: g.id }) }, "Añadir miembros") : null,
+      me ? h("button", { class: "btn ghost", onclick: () => groupRename(g) }, "Cambiar nombre") : null,
+      me ? h("button", { class: "btn ghost", onclick: () => groupPhoto(g) }, "Cambiar foto") : null,
+      me && g.avatar ? h("button", { class: "btn ghost", onclick: () => groupEdit(g.id, { avatar: "" }).then(() => renderProfile(S.param)) }, "Quitar foto") : null,
       h("button", { class: "btn danger", onclick: (e) => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Toca otra vez para salir"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Salir del grupo"; }, 3000); return; } leaveGroup(g.id).then(() => render("list")); } }, "Salir del grupo"))));
     return;
   }
@@ -387,7 +412,7 @@ function renderProfile(p) {
 }
 async function resetAll() {
   for (const cid of Object.keys(S.chats)) await KV.set("m:" + cid, null);
-  for (const k of ["me", "keys", "contacts", "chats", "groups", "outbox", "stories", "pf", "stk", "tomb"]) await KV.set(k, null);
+  for (const k of ["me", "keys", "contacts", "chats", "groups", "outbox", "stories", "pf", "md", "stk", "tomb"]) await KV.set(k, null);
   location.href = location.pathname;
 }
 
@@ -400,7 +425,7 @@ window.addEventListener("online", () => { if (S.me) { startNet(); connectHub(); 
   S.me = await KV.get("me"); S.keys = await KV.get("keys");
   if (S.me && !S.keys) { await resetAll(); return; }
   if (S.me) {
-    S.contacts = (await KV.get("contacts")) || {}; await stLoad(); await pfLoad(); await stkLoad(); await tombLoad(); S.chats = (await KV.get("chats")) || {}; S.groups = (await KV.get("groups")) || {}; S.outbox = (await KV.get("outbox")) || {};
+    S.contacts = (await KV.get("contacts")) || {}; await stLoad(); await pfLoad(); await mdLoad(); await stkLoad(); await tombLoad(); S.chats = (await KV.get("chats")) || {}; S.groups = (await KV.get("groups")) || {}; S.outbox = (await KV.get("outbox")) || {};
     if (!Array.isArray(S.outbox)) S.outbox = [];
     for (const cid of Object.keys(S.chats)) msgsCache[cid] = (await KV.get("m:" + cid)) || [];
     S.room = CONFIG.SALA; history.replaceState({ v: "list" }, ""); render("list"); startNet(); updateTitle();

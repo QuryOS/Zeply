@@ -78,7 +78,7 @@ async function sendMessage(cid, payload) {
   const rec = Object.assign({ id: env.id, mine: true, from: S.me.id, ts: env.ts, to: env.to, rc: {}, st: "wait" }, payload);
   if (rec.tmp) { rec.text = ""; rec.data = ""; rec.poster = ""; rec.wave = undefined; }
   pushMsg(cid, rec); queue(env, cid, true);
-  if (cid[0] === "u") { const c = S.contacts[chatKeyOf(cid)]; if (c && !c.sharedProf) { c.sharedProf = true; persist.contacts(); sendRaw(c.id, profilePayload()); stSendActiveTo(c.id); pfSendAllTo(c.id); } }
+  if (cid[0] === "u") { const c = S.contacts[chatKeyOf(cid)]; if (c && !c.sharedProf) { c.sharedProf = true; persist.contacts(); sendRaw(c.id, profilePayload()); stSendActiveTo(c.id); pfSendAllTo(c.id); mdSendAllTo(c.id); } }
   refreshUI(); return rec;
 }
 const profilePayload = () => ({ k: "prof", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar || "", avatarHd: S.me.avatarHd || "", cover: S.me.cover || "", birth: S.me.birth || "", city: S.me.city || "", bio: S.me.bio || "", work: S.me.work || "", school: S.me.school || "", fx: S.me.fxOn !== false, fxs: S.me.fxStyle || "rosa", shop: S.me.shop && S.me.shop.on !== false && S.me.shop.n ? { n: S.me.shop.n, d: S.me.shop.d || "" } : null, share: S.me.shareOk !== false, song: S.me.song || null });
@@ -175,8 +175,8 @@ function hubSend(o) { try { S.hub && S.hub.open && S.hub.send(o); } catch (e) {}
 function hubReq(o) {
   return new Promise((res) => {
     if (!S.hubOk) { res(null); return; }
-    const r = rid(); S.reqs[r] = res; hubSend(Object.assign({ rid: r }, o));
-    setTimeout(() => { if (S.reqs[r]) { delete S.reqs[r]; res(null); } }, 8000);
+    const r = rid(), to = o.to || 8000; S.reqs[r] = res; hubSend(Object.assign({ rid: r }, o, { to: undefined }));
+    setTimeout(() => { if (S.reqs[r]) { delete S.reqs[r]; res(null); } }, to);
   });
 }
 function connectHub() {
@@ -204,11 +204,11 @@ async function hubData(c, d) {
       clearTimeout(c._timer); S.hubOk = true; S.hubBusy = false; S.lastPong = Date.now(); if (d.ttlH) S.ttlH = d.ttlH;
       if (d.number && S.me.number !== d.number) { S.me.number = d.number; persist.me(); }
       if (d.vapid) S.vapid = d.vapid; else S.vapid = "";
-      hubSend({ t: "vis", hide: S.me.showOnline === false }); hubSend({ t: "away", v: document.hidden ? 1 : 0 }); presPoll(); pubInit();
+      hubSend({ t: "vis", hide: S.me.showOnline === false }); hubSend({ t: "away", v: document.hidden ? 1 : 0 }); identityRepair().then(() => { presPoll(); pubInit(); });
       syncPush(false); refreshUI(); flush(); break;
     case "msg": { const ok = await enqueueEnv(d.env, "hub"); if (ok) hubSend({ t: "ack", ids: [d.env.id] }); break; }
     case "sent": onSent(d.id); break;
-    case "results": case "users": case "presence": case "pubget": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
+    case "results": case "users": case "presence": case "pubget": case "mlist": case "mfeed": case "mget": case "seen": if (S.reqs[d.rid]) { S.reqs[d.rid](d.list); delete S.reqs[d.rid]; } break;
     case "expired": for (const cid of Object.keys(S.chats)) { let ch = false; getMsgs(cid).forEach((m) => { if (m.mine && d.ids.includes(m.id) && !Object.keys(m.rc || {}).length) { m.st = "fail"; ch = true; } }); if (ch) persist.msgs(cid); } refreshUI(); break;
     case "pong": S.lastPong = Date.now(); break;
     case "err": if (d.code === "banned") { fatal("El administrador bloqueó esta cuenta."); } else if (d.code === "exists") { fatal("Esta cuenta ya existe en el servidor con otras claves."); } break;
@@ -252,17 +252,19 @@ async function processEnv(env, via) {
   if (env.from === S.me.id) return true;
   let c = S.contacts[env.from];
   if (!c) { const list = await hubReq({ t: "users", ids: [env.from] }); if (list && list[0]) c = await ensureContact(list[0], { stranger: true }); if (!c) return false; }
-  if (!(await verifySig(c.pubSig, sigText(env), env.sig))) return true;
+  const drop = (why) => { S.drops = S.drops || []; S.drops.unshift({ ts: Date.now(), from: env.from, g: env.g || "", why }); S.drops.length = Math.min(S.drops.length, 30); return true; };
+  if (!(await verifySig(c.pubSig, sigText(env), env.sig))) return drop("firma no coincide");
   let key;
-  try { key = env.g ? (S.groups[env.g] ? await groupKeyFrom(S.groups[env.g].key) : null) : await pairKey(S.keys.encPriv, c.pubEnc); } catch (e) { return true; }
-  if (!key) { if (env.g && !S.parked.some((x) => x.id === env.id)) S.parked.push(env); return false; }
-  let p; try { p = await aesDec(key, env.iv, env.ct); } catch (e) { return true; }
+  try { key = env.g ? (S.groups[env.g] ? await groupKeyFrom(S.groups[env.g].key) : null) : await pairKey(S.keys.encPriv, c.pubEnc); } catch (e) { return drop("clave inválida"); }
+  if (!key) { if (env.g && !S.parked.some((x) => x.id === env.id)) { S.parked.push(env); drop("grupo desconocido, en espera"); } return false; }
+  let p; try { p = await aesDec(key, env.iv, env.ct); } catch (e) { return drop("no se pudo descifrar"); }
   await applyPayload(env, c, p); return true;
 }
 async function applyPayload(env, c, p) {
   if (p.k === "pset") { const k = S.contacts[env.from]; if (k) { k.fx = p.fx !== false; k.fxs = fxStyleOf(p.fxs); k.shareOk = p.share !== false; k.shop = validShop(p.shop); persist.contacts(); if (S.view === "profile" && S.param && S.param.id === env.from) renderProfile(S.param); } return; }
   if (p.k === "preq") { preqHandle(env, c); return; }
-  if (p.k === "pitem" || p.k === "pitemdel") { pfHandle(env, p); return; }
+  if (p.k === "pitem" && (p.kind === "song" || p.kind === "clip")) { mdHandle(env, p); return; }
+  if (p.k === "pitem" || p.k === "pitemdel") { if (p.k === "pitemdel") mdHandle(env, p); pfHandle(env, p); return; }
   if (p.k === "ring" || p.k === "callend") { callHandle(env, p); return; }
   if (p.k === "story" || p.k === "storydel" || p.k === "storyview") { stHandle(env, p); return; }
   if (p.k === "heart") { heartHandle(env, p); return; }
@@ -301,9 +303,16 @@ async function applyPayload(env, c, p) {
     const members = [];
     for (const mc of g.members) { const cc = mc.id === S.me.id ? { id: S.me.id } : await ensureContact(mc, { stranger: true }); if (cc) members.push(cardOf(mc.id === S.me.id ? S.me : cc)); }
     const isNew = !S.groups[g.id];
-    S.groups[g.id] = { id: g.id, name: clean(g.name, 40) || "Grupo", creator: g.creator, key: isNew ? g.key : S.groups[g.id].key, members, ts: Date.now() };
+    S.groups[g.id] = { id: g.id, name: clean(g.name, 40) || "Grupo", creator: g.creator, key: isNew ? g.key : S.groups[g.id].key, members, ts: Date.now(), avatar: validGAv(g.avatar) ? g.avatar : (isNew ? "" : S.groups[g.id].avatar || "") };
     ensureChat("g:" + g.id); if (isNew) sysMsg("g:" + g.id, fullName(c) + " te añadió al grupo");
     persist.groups(); persist.chats(); retryParked(); refreshUI(); return;
+  }
+  if (p.k === "gedit") {
+    const g = S.groups[p.g]; if (!g || env.from !== g.creator) return;
+    const nm = clean(p.name, 40), av = validGAv(p.avatar) ? p.avatar : "";
+    if (nm && nm !== g.name) { g.name = nm; sysMsg("g:" + g.id, fullName(c) + " cambió el nombre del grupo a “" + nm + "”"); }
+    if (av !== (g.avatar || "")) { g.avatar = av; sysMsg("g:" + g.id, fullName(c) + (av ? " cambió la foto del grupo" : " quitó la foto del grupo")); }
+    persist.groups(); persist.chats(); refreshUI(); if (S.view === "profile" && S.param && S.param.id === g.id) renderProfile(S.param); return;
   }
   if (p.k === "gleave") {
     const g = S.groups[p.g]; if (!g) return;
