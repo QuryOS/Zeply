@@ -377,7 +377,7 @@ function renderProfile(p) {
     if (!clean(D.name) || !clean(D.surname)) { toast("Nombre y apellido no pueden quedar vacíos."); return; }
     Object.assign(S.me, { name: clean(D.name, 30), surname: clean(D.surname, 30), avatar: D.avatar || "", avatarHd: D.avatarHd || "", cover: D.cover || "", birth: clean(D.birth, 12), city: clean(D.city, 40), work: clean(D.work, 60), school: clean(D.school, 60), bio: clean(D.bio, 300) });
     persist.me(); hubSend({ t: "upd", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar });
-    Object.values(S.contacts).forEach((c) => { if (c.sharedProf) sendRaw(c.id, profilePayload()); }); pubSyncSoon(); toast("Perfil guardado");
+    pushProfile(); toast("Perfil guardado");
   };
   v.append(bar("Editar perfil"), h("div", { class: "scroll" }, headerCard(D, true, (k, val) => (D[k] = val)), h("div", { class: "form" },
     h("div", { class: "panel" }, h("div", { class: "kv" }, h("span", { class: "hint" }, "Tu número"), h("b", { class: "mono" }, m.number || "—")), h("div", { class: "kv" }, h("span", { class: "hint" }, "Servidor"), S.hubOk ? signal(3, "Conectado") : signal(0, "Sin conexión")), h("p", { class: "hint", style: "margin:0" }, "Con tu número o tu nombre te encuentran en el buscador.")),

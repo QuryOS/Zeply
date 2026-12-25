@@ -1,17 +1,17 @@
 /* Ajustes: como usar la aplicacion y privacidad (quien ve tus destacadas, publicaciones y estados) */
-const PRIV_AREAS = [["feat", "Fotos y videos destacados"], ["posts", "Publicaciones"], ["stories", "Estados"]];
-const pfArea = (kind) => (kind === "post" ? "posts" : "feat");
+const PRIV_AREAS = [["feat", "Fotos y videos destacados"], ["posts", "Publicaciones"], ["stories", "Estados"], ["shop", "Tienda"]];
+const pfArea = (kind) => (kind === "post" ? "posts" : kind === "prod" ? "shop" : "feat");
 const privGet = (a) => { const p = S.me.priv || {}; const x = p[a]; return x && ["all", "some", "none", "public"].includes(x.m) ? { m: x.m, ids: Array.isArray(x.ids) ? x.ids : [] } : { m: "all", ids: [] }; };
 function privTargets(a) { const x = privGet(a), every = Object.keys(S.contacts), all = x.m === "public" ? every : every.filter((u) => !S.contacts[u].vis); return x.m === "all" || x.m === "public" ? all : x.m === "none" ? [] : all.filter((u) => x.ids.includes(u)); }
 const privAllows = (a, uid) => privGet(a).m === "public" || privTargets(a).includes(uid);
 const privPublic = (a) => privGet(a).m === "public";
 function privSendAll(a, u) {
-  if (a === "stories") ST.mine.forEach((s) => sendRaw(u, stPayload(s)));
-  else PF.mine.filter((x) => pfArea(x.kind) === a).forEach((x) => sendRaw(u, pfPayload(x)));
+  if (a === "stories") ST.mine.forEach((s) => sendSlow(u, () => stPayload(s)));
+  else PF.mine.filter((x) => pfArea(x.kind) === a).forEach((x) => sendSlow(u, () => pfPayload(x)));
 }
 function privRetract(a, u) {
-  if (a === "stories") ST.mine.forEach((s) => sendRaw(u, { k: "storydel", id: s.id }));
-  else PF.mine.filter((x) => pfArea(x.kind) === a).forEach((x) => sendRaw(u, { k: "pitemdel", id: x.id }));
+  if (a === "stories") ST.mine.forEach((s) => sendSlow(u, { k: "storydel", id: s.id }));
+  else PF.mine.filter((x) => pfArea(x.kind) === a).forEach((x) => sendSlow(u, { k: "pitemdel", id: x.id }));
 }
 /* al cambiar la audiencia, quien deja de verlo pierde la copia y quien empieza a verlo la recibe */
 function privSet(a, nx) {
@@ -42,6 +42,7 @@ const HOWTO = [
   ["Mensajes", "Mantén presionado un mensaje para copiarlo o borrarlo. Si lo borras para todos desaparece en ambos teléfonos, sin dejar ningún aviso."],
   ["Mensajes temporales", "Toca el reloj junto al clip y lo que envíes (texto, foto, audio o video) se verá una sola vez. Al salir se desintegra."],
   ["En línea", "Debajo del nombre aparece en línea cuando la otra persona tiene la app abierta. Puedes ocultar tu estado en Actividad."],
+  ["Tienda", "En tu perfil, el botón de la tienda te deja vender: pones nombre, y agregas productos con foto, nombre, precio y descripción. Quien entra a tu perfil ve el botón de tienda y puede preguntarte por un producto. En Privacidad eliges quién ve tu tienda."],
   ["Girasol", "Además del corazón, en fotos, videos, publicaciones y estados puedes dar un girasol. Es un halago, algo más que un me gusta. Solo el autor ve quién se lo dio."],
   ["Responder", "Desliza un mensaje hacia la derecha, o mantenlo presionado y elige Responder. Toca la cita dentro de un mensaje para ir al original."],
   ["Mensajes de voz", "Mantén presionado el micrófono para grabar y suelta para enviar. Desliza a la izquierda para cancelar o hacia arriba para fijar la grabación."],
@@ -57,7 +58,7 @@ function renderSettings() {
   const row = (label, val, fn) => h("button", { class: "set-row", onclick: fn }, h("span", null, label), h("small", null, val), ico("next"));
   const priv = PRIV_AREAS.map(([a, t]) => row(t, privLabel(a), () => privMenu(a, t)));
   const tog = (label, key, dflt, after) => { const sw = h("span", { class: "sw" + ((S.me[key] === undefined ? dflt : S.me[key]) ? " on" : "") }, h("i")); return h("button", { class: "set-row", type: "button", role: "switch", onclick: () => { S.me[key] = !(S.me[key] === undefined ? dflt : S.me[key]); persist.me(); sw.classList.toggle("on", S.me[key]); after && after(); } }, h("span", null, label), sw); };
-  const fx = [tog("Pétalos en mi perfil", "fxOn", true, pushProfile), row("Estilo del efecto", FX_STYLES[fxStyleOf(S.me.fxStyle)].n, () => sheet(Object.keys(FX_STYLES).map((k) => ({ label: FX_STYLES[k].n, fn: () => { S.me.fxStyle = k; persist.me(); pushProfile(); renderSettings(); } })))), tog("Ver pétalos en otros perfiles", "fxSee", true), tog("Escuchar la música de los perfiles", "musicSee", true, () => { if (S.me.musicSee === false) musicStop(); }), tog("Permitir que compartan mis publicaciones", "shareOk", true, pushProfile)];
+  const fx = [tog("Pétalos en mi perfil", "fxOn", true, pushSet), row("Estilo del efecto", FX_STYLES[fxStyleOf(S.me.fxStyle)].n, () => sheet(Object.keys(FX_STYLES).map((k) => ({ label: FX_STYLES[k].n, fn: () => { S.me.fxStyle = k; persist.me(); pushSet(); renderSettings(); } })))), tog("Ver pétalos en otros perfiles", "fxSee", true), tog("Escuchar la música de los perfiles", "musicSee", true, () => { if (S.me.musicSee === false) musicStop(); }), tog("Permitir que compartan mis publicaciones", "shareOk", true, pushSet)];
   const how = HOWTO.map(([t, d]) => h("details", { class: "howto" }, h("summary", null, t), h("p", null, d)));
   v.append(h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Volver", onclick: back }, icon("back")), h("h1", null, "Ajustes")),
     h("div", { class: "scroll set" }, h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, "Privacidad")), h("div", { class: "set-list" }, priv)),

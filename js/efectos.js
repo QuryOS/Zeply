@@ -3,7 +3,12 @@ Object.assign(ICON, {
   music: '<svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
   share: '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="6" r="2.5"/><circle cx="17" cy="18" r="2.5"/><path d="M8.3 10.8l6.4-3.6M8.3 13.2l6.4 3.6"/></svg>'
 });
-const pushProfile = () => Object.values(S.contacts).forEach((c) => { if (c.sharedProf) sendRaw(c.id, profilePayload()); });
+let slowP = Promise.resolve();
+const sendSlow = (uid, payload) => { slowP = slowP.then(async () => { try { await sendRaw(uid, typeof payload === "function" ? payload() : payload); } catch (e) {} await new Promise((r) => setTimeout(r, 120)); }); };
+let ppT = 0, psT = 0;
+const pushProfile = () => { clearTimeout(ppT); ppT = setTimeout(() => { Object.values(S.contacts).forEach((c) => { if (c.sharedProf) sendSlow(c.id, () => profilePayload()); }); pubSyncSoon(); }, 1200); };
+const shopPub = () => (S.me.shop && S.me.shop.on !== false && S.me.shop.n ? { n: S.me.shop.n, d: S.me.shop.d || "" } : null);
+const pushSet = () => { clearTimeout(psT); psT = setTimeout(() => { const p = { k: "pset", fx: S.me.fxOn !== false, fxs: S.me.fxStyle || "rosa", share: S.me.shareOk !== false, shop: shopPub() }; Object.values(S.contacts).forEach((c) => { if (c.sharedProf) sendSlow(c.id, p); }); pubSyncSoon(); }, 500); };
 const validSong = (s) => s && typeof s.d === "string" && s.d.length > 0 && s.d.length < 600000 && /^audio\/(webm|ogg|mp4)$/.test(s.m) ? { n: clean(s.n, 40), m: s.m, d: s.d } : null;
 
 /* ---------- petales de cerezo ---------- */
@@ -181,11 +186,11 @@ function marquee(box) {
 }
 
 /* ---------- vista previa antes de enviar una foto, video o archivo ---------- */
-function attachPreview(cid, file, tmp) {
+function attachPreview(cid, file, tmp, presetCap) {
   const isImg = /^image\/(jpeg|png|webp)$/.test(file.type), isVid = /^video\//.test(file.type);
   if (!isImg && !isVid && file.size > 500 * 1024) { toast("Los archivos pueden pesar hasta 500 KB."); return; }
   const url = isImg || isVid ? URL.createObjectURL(file) : "";
-  const cap = h("input", { type: "text", id: "pv-cap", placeholder: "Añade un comentario", maxlength: 300, autocomplete: "off", "aria-label": "Comentario" });
+  const cap = h("input", { type: "text", id: "pv-cap", placeholder: "Añade un comentario", maxlength: 300, value: presetCap || "", autocomplete: "off", "aria-label": "Comentario" });
   let sent = false;
   const go_ = () => { if (sent) return; sent = true; const c = cap.value.trim(); closeOverlay(); attach(cid, file, tmp, c); };
   const media = isImg ? h("img", { class: "pv-m", src: url, alt: "Vista previa" }) : isVid ? h("video", { class: "pv-m", src: url, controls: true, playsinline: true, muted: true }) : h("div", { class: "pv-f" }, ico("file"), h("b", null, clean(file.name, 80)), h("span", { class: "hint" }, fmtSize(file.size)));
@@ -212,14 +217,15 @@ const hashS = (s) => { let x = 5381; for (let i = 0; i < s.length; i++) x = ((x 
 function pubBundle() {
   const areas = PRIV_AREAS.map((x) => x[0]).filter(privPublic); if (!areas.length) return null;
   const items = PF.mine.filter((x) => privPublic(pfArea(x.kind))).map(pfPayload), prof = profilePayload();
-  const size = () => JSON.stringify({ prof, items }).length;
-  if (size() > 3200000) prof.song = null; if (size() > 3200000) { for (let i = items.length - 1; i >= 0 && size() > 3200000; i--) if (items[i].kind === "vid") items.splice(i, 1); }
+  const size = () => items.reduce((n, x) => n + (x.data || "").length + (x.poster || "").length + (x.text || "").length + 300, 0) + (prof.cover || "").length + (prof.avatarHd || "").length + (prof.song ? prof.song.d.length : 0);
+  if (size() > 3200000) prof.song = null; for (let i = items.length - 1; i >= 0 && size() > 3200000; i--) if (items[i].kind === "vid") items.splice(i, 1);
   return { ts: Date.now(), prof, items };
 }
+const pubSig = (b) => { const p = b.prof, t = (s) => (s ? s.length + ":" + s.slice(-24) : "0"); return [p.name, p.surname, p.bio, p.city, p.work, p.school, p.birth, p.fx, p.fxs, p.share, JSON.stringify(p.shop), t(p.cover), t(p.avatarHd), t(p.avatar), p.song ? t(p.song.d) : "0"].join("|") + "#" + b.items.map((x) => [x.id, x.kind, x.ts, x.name, x.price, (x.text || "").length, (x.data || "").length, (x.data || "").slice(-16)].join(",")).join(";"); };
 let pubT = 0;
-function pubSyncSoon(force) { clearTimeout(pubT); pubT = setTimeout(() => pubSync(force), 2500); }
+function pubSyncSoon(force) { clearTimeout(pubT); pubT = setTimeout(() => pubSync(force), 4000); }
 function pubSync(force) {
-  if (!S.me || !S.hubOk) return; const b = pubBundle(), sig = b ? hashS(JSON.stringify({ p: b.prof, i: b.items })) : "none";
+  if (!S.me || !S.hubOk) return; const b = pubBundle(), sig = b ? hashS(pubSig(b)) : "none";
   if (!force && S.me.pubSig === sig) return;
   if (b) hubSend({ t: "pubput", b }); else hubSend({ t: "pubdel" });
   S.me.pubSig = sig; persist.me();

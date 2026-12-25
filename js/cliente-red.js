@@ -81,7 +81,7 @@ async function sendMessage(cid, payload) {
   if (cid[0] === "u") { const c = S.contacts[chatKeyOf(cid)]; if (c && !c.sharedProf) { c.sharedProf = true; persist.contacts(); sendRaw(c.id, profilePayload()); stSendActiveTo(c.id); pfSendAllTo(c.id); } }
   refreshUI(); return rec;
 }
-const profilePayload = () => ({ k: "prof", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar || "", avatarHd: S.me.avatarHd || "", cover: S.me.cover || "", birth: S.me.birth || "", city: S.me.city || "", bio: S.me.bio || "", work: S.me.work || "", school: S.me.school || "", fx: S.me.fxOn !== false, fxs: S.me.fxStyle || "rosa", share: S.me.shareOk !== false, song: S.me.song || null });
+const profilePayload = () => ({ k: "prof", name: S.me.name, surname: S.me.surname, avatar: S.me.avatar || "", avatarHd: S.me.avatarHd || "", cover: S.me.cover || "", birth: S.me.birth || "", city: S.me.city || "", bio: S.me.bio || "", work: S.me.work || "", school: S.me.school || "", fx: S.me.fxOn !== false, fxs: S.me.fxStyle || "rosa", shop: S.me.shop && S.me.shop.on !== false && S.me.shop.n ? { n: S.me.shop.n, d: S.me.shop.d || "" } : null, share: S.me.shareOk !== false, song: S.me.song || null });
 
 /* ---------- avisos con la app cerrada (Web Push vacio, el contenido viaja por el servidor) ---------- */
 const pushOk = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -260,6 +260,7 @@ async function processEnv(env, via) {
   await applyPayload(env, c, p); return true;
 }
 async function applyPayload(env, c, p) {
+  if (p.k === "pset") { const k = S.contacts[env.from]; if (k) { k.fx = p.fx !== false; k.fxs = fxStyleOf(p.fxs); k.shareOk = p.share !== false; k.shop = validShop(p.shop); persist.contacts(); if (S.view === "profile" && S.param && S.param.id === env.from) renderProfile(S.param); } return; }
   if (p.k === "preq") { preqHandle(env, c); return; }
   if (p.k === "pitem" || p.k === "pitemdel") { pfHandle(env, p); return; }
   if (p.k === "ring" || p.k === "callend") { callHandle(env, p); return; }
@@ -311,7 +312,7 @@ async function applyPayload(env, c, p) {
 }
 function applyProf(uid, p) {
   const c = S.contacts[uid]; if (!c) return;
-  Object.assign(c, { name: clean(p.name, 30) || c.name, surname: clean(p.surname, 30) || c.surname, cover: String(p.cover || "").length < 400000 ? p.cover || "" : "", avatarHd: String(p.avatarHd || "").length < 300000 ? p.avatarHd || "" : "", birth: clean(p.birth, 12), city: clean(p.city, 40), work: clean(p.work, 60), school: clean(p.school, 60), bio: clean(p.bio, 300), fx: p.fx !== false, fxs: fxStyleOf(p.fxs), shareOk: p.share !== false, song: validSong(p.song) });
+  Object.assign(c, { name: clean(p.name, 30) || c.name, surname: clean(p.surname, 30) || c.surname, cover: String(p.cover || "").length < 400000 ? p.cover || "" : "", avatarHd: String(p.avatarHd || "").length < 300000 ? p.avatarHd || "" : "", birth: clean(p.birth, 12), city: clean(p.city, 40), work: clean(p.work, 60), school: clean(p.school, 60), bio: clean(p.bio, 300), fx: p.fx !== false, fxs: fxStyleOf(p.fxs), shop: validShop(p.shop), shareOk: p.share !== false, song: validSong(p.song) });
   if (String(p.avatar || "").length < 20000) c.avatar = p.avatar || "";
   persist.contacts(); refreshUI(); if (S.view === "profile" && S.param && S.param.id === uid) renderProfile(S.param);
 }

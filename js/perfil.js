@@ -1,9 +1,9 @@
 /* Perfil estilo Facebook: portada, biografia, datos, fotos destacadas y videos. Todo se queda en cada telefono; se envia cifrado a tus contactos. */
 const PF = { mine: [], from: {} };
-const PF_MAX = { img: 9, vid: 3, post: 50 };
+const PF_MAX = { img: 9, vid: 3, post: 50, prod: 30 };
 const pfSave = () => { if (PF.batch) return; KV.set("pf", { mine: PF.mine, from: PF.from }); if (typeof pubSyncSoon === "function") pubSyncSoon(); };
 async function pfLoad() { const d = (await KV.get("pf")) || {}; PF.mine = d.mine || []; PF.from = d.from || {}; }
-const pfPayload = (it) => ({ k: "pitem", id: it.id, kind: it.kind, ts: it.ts, mime: it.mime, data: it.data, poster: it.poster || "", dur: it.dur || 0, text: it.text || "", via: it.via || "" });
+const pfPayload = (it) => ({ k: "pitem", id: it.id, kind: it.kind, ts: it.ts, mime: it.mime, data: it.data, poster: it.poster || "", dur: it.dur || 0, text: it.text || "", via: it.via || "", name: it.name || "", price: it.price || "", w: it.w || 0, h: it.h || 0 });
 const pfTargets = (kind) => privTargets(pfArea(kind));
 function pfAdd(it) {
   const n = PF.mine.filter((x) => x.kind === it.kind).length;
@@ -12,7 +12,7 @@ function pfAdd(it) {
   const pl = pfPayload(x); pfTargets(x.kind).forEach((u) => sendRaw(u, pl)); return true;
 }
 function pfDel(id) { const it = PF.mine.find((x) => x.id === id); PF.mine = PF.mine.filter((x) => x.id !== id); pfSave(); if (it) pfTargets(it.kind).forEach((u) => sendRaw(u, { k: "pitemdel", id })); }
-function pfSendAllTo(uid) { PF.mine.filter((x) => privAllows(pfArea(x.kind), uid)).forEach((x) => sendRaw(uid, pfPayload(x))); }
+function pfSendAllTo(uid) { PF.mine.filter((x) => privAllows(pfArea(x.kind), uid)).forEach((x) => sendSlow(uid, () => pfPayload(x))); }
 function pfHandle(env, p) {
   const u = env.from; if (!S.contacts[u]) return;
   if (p.k === "pitemdel") { if (PF.from[u]) { PF.from[u] = PF.from[u].filter((x) => x.id !== p.id); pfSave(); if (S.view === "profile") renderProfile(S.param); } return; }
@@ -21,6 +21,13 @@ function pfHandle(env, p) {
     const a = (PF.from[u] = PF.from[u] || []); if (a.some((x) => x.id === p.id)) return;
     a.push({ id: p.id, ts: Math.min(+p.ts || Date.now(), Date.now()), kind: "post", text: String(p.text || "").slice(0, 1000), via: clean(p.via, 60) });
     const ps = a.filter((x) => x.kind === "post"); if (ps.length > PF_MAX.post) { const old = ps.sort((x, y) => x.ts - y.ts)[0]; PF.from[u] = a.filter((x) => x !== old); }
+    pfSave(); if (S.view === "profile") renderProfile(S.param); return;
+  }
+  if (p.kind === "prod") {
+    if (typeof p.id !== "string" || p.id.length > 40 || !["image/jpeg", "image/png"].includes(p.mime) || typeof p.data !== "string" || p.data.length > 220000) return;
+    const a = (PF.from[u] = PF.from[u] || []), x = { id: p.id, ts: Math.min(+p.ts || Date.now(), Date.now()), kind: "prod", mime: p.mime, data: p.data, name: clean(p.name, 60), price: clean(p.price, 20), text: String(p.text || "").slice(0, 400), w: +p.w || 0, h: +p.h || 0 };
+    const i = a.findIndex((y) => y.id === p.id); if (i >= 0) a[i] = Object.assign(a[i], x); else a.push(x);
+    const ps = a.filter((y) => y.kind === "prod"); if (ps.length > PF_MAX.prod) { const old = ps.sort((m, n) => m.ts - n.ts)[0]; PF.from[u] = a.filter((y) => y !== old); }
     pfSave(); if (S.view === "profile") renderProfile(S.param); return;
   }
   const okMime = { img: ["image/jpeg", "image/png"], vid: ["video/webm", "video/mp4"] }[p.kind];
@@ -111,8 +118,8 @@ function profileFB(c, mine) {
   const back = h("button", { class: "pf-back", "aria-label": "Volver", onclick: back_ }, ico("back"));
   const bigAv = c.avatarHd || c.avatar, av = avatarEl(Object.assign({}, c, { avatar: bigAv }), "av pf-av"); if (bigAv) { av.style.cursor = "pointer"; av.onclick = () => lightbox(bigAv); }
   const acts = h("div", { class: "pf-acts" });
-  if (mine) acts.append(h("button", { class: "btn", onclick: () => go("profile", { t: "edit" }) }, ico("pen"), "Editar perfil"), h("button", { class: "btn ghost sq", "aria-label": "Música del perfil", onclick: songMenu }, ico("music")));
-  else acts.append(h("button", { class: "btn", onclick: () => { ensureChat("u:" + c.id); go("chat", "u:" + c.id); } }, ico("send"), "Mensaje"), h("button", { class: "btn ghost sq", "aria-label": "Llamar", onclick: () => startCall(c.id, false) }, ico("phone")), h("button", { class: "btn ghost sq", "aria-label": "Videollamada", onclick: () => startCall(c.id, true) }, ico("video")));
+  if (mine) acts.append(h("button", { class: "btn", onclick: () => go("profile", { t: "edit" }) }, ico("pen"), "Editar perfil"), h("button", { class: "btn ghost sq", "aria-label": "Mi tienda", onclick: shopOpenOwn }, ico("store")), h("button", { class: "btn ghost sq", "aria-label": "Música del perfil", onclick: songMenu }, ico("music")));
+  else acts.append(h("button", { class: "btn", onclick: () => { ensureChat("u:" + c.id); go("chat", "u:" + c.id); } }, ico("send"), "Mensaje"), h("button", { class: "btn ghost sq", "aria-label": "Llamar", onclick: () => startCall(c.id, false) }, ico("phone")), h("button", { class: "btn ghost sq", "aria-label": "Videollamada", onclick: () => startCall(c.id, true) }, ico("video")), c.shop ? h("button", { class: "btn ghost sq", "aria-label": "Tienda de " + clean(c.shop.n, 40), onclick: () => openShop(c, false) }, ico("store")) : null);
   const row = (ic, t, b) => h("div", { class: "pf-row" }, ico(ic), h("span", null, t, b ? h("b", null, " " + b) : null));
   const info = [c.city ? row("pin", "Vive en", c.city) : null, c.work ? row("work", "Trabaja en", c.work) : null, c.school ? row("school", "Estudió en", c.school) : null, c.birth ? row("cake", "Cumpleaños", fmtBirth(c.birth)) : null, c.number ? row("phone", "Número", c.number) : null].filter(Boolean);
   const sec = (title, count, body) => h("section", { class: "pf-card" }, h("div", { class: "pf-h" }, h("h3", null, title), count ? h("span", null, count) : null), body);
