@@ -137,6 +137,7 @@ function paintStatus() {
 }
 function paintList() {
   const l = S.ui.list; if (!l) return; l.textContent = "";
+  if (!ZP_OLD && !S.instAsked && S.me) setTimeout(installPopup, 900);
   const all = Object.values(S.chats).filter((c) => c.last), arch = all.filter((c) => c.arch);
   if (S.showArch && !arch.length) S.showArch = false;
   const chats = (S.showArch ? arch : all.filter((c) => !c.arch)).sort((a, b) => (b.pin || 0) - (a.pin || 0) || b.ts - a.ts);

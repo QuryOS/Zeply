@@ -57,6 +57,27 @@ if (!ZP_OLD) {
   addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEv = e; try { if (typeof paintList === "function" && S.view === "list") paintList(); } catch (x) {} });
   addEventListener("appinstalled", () => { installEv = null; try { if (typeof paintList === "function" && S.view === "list") paintList(); } catch (x) {} });
 }
+/* ventana para instalar: sale en la direccion nueva mientras la app no este instalada */
+async function installPopup() {
+  if (ZP_OLD || isStandalone() || S.instAsked) return; S.instAsked = true;
+  const no = await KV.get("installNo"); if (no && Date.now() - no < 86400000) return;
+  const note = h("p", { class: "hint", style: "text-align:center", hidden: true });
+  const close = (snooze) => { if (snooze) KV.set("installNo", Date.now()); el.remove(); };
+  const go = h("button", { class: "btn", type: "button" }, "Instalar Zeply");
+  go.onclick = async () => {
+    if (!installEv) await new Promise((r) => setTimeout(r, 1500));
+    if (installEv) { await doInstall(); close(false); return; }
+    if (location.hash !== "#instalar" && /Android/i.test(navigator.userAgent)) {
+      const u = ZP.nuevo.replace("https://", "") + "/#instalar"; location.href = "intent://" + u + "#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=" + encodeURIComponent(ZP.nuevo + "/#instalar") + ";end"; return;
+    }
+    note.textContent = "Abre el menú del navegador (tres puntos) y toca Instalar aplicación."; note.hidden = false;
+  };
+  const el = h("div", { class: "sheet", style: "align-items:center;z-index:80" }, h("div", { style: "border-radius:18px;padding:20px 18px;display:grid;gap:12px;width:min(92%,380px)" },
+    h("img", { src: "icons/icon-192.png", width: 64, height: 64, alt: "Zeply", style: "border-radius:16px;justify-self:center" }),
+    h("h3", { style: "margin:0;text-align:center" }, "Instala la actualización"), go, note,
+    h("button", { class: "btn ghost", type: "button", onclick: () => close(true) }, "Ahora no")));
+  document.body.append(el);
+}
 async function doInstall() { if (!installEv) return; const e = installEv; installEv = null; try { e.prompt(); await e.userChoice; } catch (x) {} try { paintList(); } catch (x) {} }
 /* pantalla de la nueva direccion: boton para traer lo de la vieja */
 function migrateButton(label, which, onok, primary) {
