@@ -28,6 +28,8 @@
   <div class="form">
     <p class="hint">Este teléfono o computadora hace de servidor: pasa los mensajes cifrados, los guarda un tiempo si el destinatario no está y mantiene el buscador. No puede leer los mensajes.</p>
 
+    <div class="panel" id="mig-panel" hidden></div>
+
     <div class="panel">
       <div style="display:flex;gap:10px"><button class="btn" id="open">Abrir servidor</button><button class="btn ghost" id="close" hidden>Cerrar</button></div>
       <span class="pill off" id="pill"><i></i><span id="pill-t">Cerrado</span></span>
@@ -97,6 +99,7 @@
 <script src="js/config.js"></script>
 <script src="js/vendor/qrcode.js"></script>
 <script src="js/comun.js"></script>
+<script src="js/migracion.js"></script>
 <script src="js/servidor.js"></script>
 </body>
 </html>

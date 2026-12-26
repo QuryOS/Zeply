@@ -23,6 +23,7 @@ function setPill(on, text) { isOpen = on === true; paintRack(); $("pill").classN
 async function keepAwake() { try { if (navigator.wakeLock) wake = await navigator.wakeLock.request("screen"); } catch (e) {} }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && peer && !closing) keepAwake(); });
 function openServer() {
+  if (frozenHub) return;
   const code = slug(CONFIG.SALA);
   if (!code) { showErr("Escribe un código para la sala."); return; }
   if (typeof Peer === "undefined") { showErr("No cargó la conexión directa. Revisa tu internet."); return; }
@@ -42,6 +43,8 @@ function startPeer() {
     } else if (["network", "server-error", "socket-error", "socket-closed"].includes(e.type)) { setPill(false, "Sin conexión, reintentando…"); $("open").hidden = true; setTimeout(startPeer, 4000); }
   });
 }
+function freezeApp() { frozenHub = true; closeServer(); setTimeout(() => location.reload(), 180000); }
+let frozenHub = false;
 function closeServer() { closing = true; try { peer && peer.destroy(); } catch (e) {} peer = null; try { wake && wake.release(); } catch (e) {} Object.keys(online).forEach((k) => delete online[k]); setPill(false, "Cerrado"); $("share").hidden = true; render(); }
 function showShare() {
   const url = new URL("index.html", location.href).href;
@@ -351,12 +354,14 @@ setInterval(render, 5000);
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   const c = await KV.get("cfg"); if (c) cfg = Object.assign(cfg, c);
   if (!cfg.push) cfg.push = { url: "", token: "", key: "" }; $("pk-url").value = cfg.push.url || ""; $("pk-token").value = cfg.push.token || "";
+  if (ZP_OLD && (await KV.get("migrated"))) { movedHub(); return; }
   users = (await KV.get("users")) || {};
   medMeta = (await KV.get("medmeta")) || [];
   for (const id of Object.keys(users)) mail[id] = (await KV.get("mail:" + id)) || [];
   cfg.code = slug(CONFIG.SALA); $("ttl").value = String(cfg.ttlH); $("maxmsgs").value = String(cfg.maxMsgs);
   setPill(false, "Cerrado"); render(); purge(false);
   if (!KV.ok()) showErr("Este navegador no deja guardar datos. No cierres ni recargues la página.");
+  if (!ZP_OLD && !Object.keys(users).length) { const p = $("mig-panel"); p.hidden = false; p.append(migrateButton("Traer los datos del servidor anterior", "servidor", () => location.reload(), true)); return; }
   /* se abre solo al cargar la pagina; espera a que cargue PeerJS */
   for (let i = 0; i < 40 && typeof Peer === "undefined"; i++) await new Promise((r) => setTimeout(r, 500));
   if (!peer && !closing) openServer();
@@ -370,4 +375,11 @@ function qrCanvas(text, px) {
   const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, size, size); x.fillStyle = "#0b1f1b";
   for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect((k + quiet) * cell, (r + quiet) * cell, cell, cell);
   return c;
+}
+
+function movedHub() {
+  document.querySelectorAll(".view").forEach((v) => (v.hidden = true));
+  document.body.append(h("div", { class: "view on", style: "display:grid;place-items:center;text-align:center;padding:24px" }, h("div", { style: "display:grid;gap:12px;justify-items:center;max-width:340px" },
+    h("h1", { style: "margin:0;font-size:1.3rem" }, "Este servidor se mudó"), h("p", { class: "hint" }, "Ábrelo en la nueva dirección:"), h("div", { class: "panel mono", style: "font-size:.85rem;word-break:break-all" }, ZP.nuevo + "/servidor.html"),
+    h("button", { class: "btn", type: "button", onclick: () => { location.href = ZP.nuevo + "/servidor.html"; } }, "Abrir"))));
 }

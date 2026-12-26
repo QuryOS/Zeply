@@ -612,3 +612,4 @@ img, video, canvas { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .peek { align-content: center; } .peek > .pk-acts { grid-row: 2; }
 .arch-row { color: var(--muted); } .arch-row svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .badge.mute { background: var(--muted); } .flags { display: inline-flex; gap: 4px; color: var(--muted); } .flags svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.moved-row { color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); } .moved-row svg:last-child { transform: scaleX(-1); }

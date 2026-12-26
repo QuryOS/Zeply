@@ -185,7 +185,9 @@ function hubReq(o) {
     setTimeout(() => { if (S.reqs[r]) { delete S.reqs[r]; res(null); } }, to);
   });
 }
+function freezeApp() { S.frozen = true; try { S.peer && S.peer.destroy(); } catch (e) {} S.peer = null; S.hub = null; S.hubOk = false; clearTimeout(S.hubRetry); setTimeout(() => location.reload(), 120000); }
 function connectHub() {
+  if (S.frozen) return;
   if (S.hubBusy || S.hubOk || !S.peer || !S.peerOpen || !S.room) return;
   S.hubBusy = true;
   const c = S.hub = S.peer.connect("cuch-h-" + S.room, { reliable: true });
@@ -231,6 +233,7 @@ window.addEventListener("online", wake);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); });
 
 function startNet() {
+  if (S.frozen) return;
   if (S.peer || !S.me) return;
   const p = S.peer = new Peer("cuch-u-" + S.me.id); let tries = 0;
   p.on("open", () => { S.peerOpen = true; connectHub(); flush(); refreshUI(); });

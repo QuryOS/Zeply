@@ -100,15 +100,18 @@ function renderAuth() {
       err.textContent = "No se pudo crear la cuenta. Revisa que el servidor esté abierto con ese código."; err.hidden = false; btn.textContent = "Crear cuenta"; upd(); check();
     }
   };
+  const mig = () => migrateButton("Traer mi cuenta de la dirección anterior", "cliente", () => location.replace(location.pathname), location.hash === "#migrar");
   v.append(h("div", { class: "scroll" },
     h("div", { class: "form" },
             h("div", { style: "display:flex;justify-content:space-between;align-items:center" }, h("h1", { style: "margin:8px 0 4px;font-size:1.8rem" }, "Zeply"), sala),
+      ZP_OLD || location.hash !== "#migrar" ? null : h("div", { style: "margin:6px 0 10px;display:grid;gap:6px" }, mig(), h("p", { class: "hint" }, "O crea una cuenta nueva:")),
       h("p", { class: "hint" }, "Crea tu cuenta. Tus datos y tus claves se quedan en este teléfono."),
       headerCard(D, true, (k, val) => (D[k] = val)),
       inp("a-name", "Nombre", "name", { autocomplete: "given-name", maxlength: 30 }), inp("a-surname", "Apellido", "surname", { autocomplete: "family-name", maxlength: 30 }),
       h("details", null, h("summary", { class: "hint", style: "cursor:pointer;padding:6px 0" }, "Más datos (opcional)"),
         h("div", { style: "display:grid;gap:12px;margin-top:10px" }, inp("a-birth", "Fecha de nacimiento", "birth", { type: "date", maxlength: 12 }), inp("a-city", "Ciudad", "city"), inp("a-bio", "Sobre mí", "bio", { tag: "textarea", maxlength: 300, rows: 3 }))),
-      err, btn, h("p", { class: "hint" }, "Se te asignará un número de teléfono falso para que te encuentren, además de tu nombre."))));
+      err, btn, h("p", { class: "hint" }, "Se te asignará un número de teléfono falso para que te encuentren, además de tu nombre."),
+      ZP_OLD || location.hash === "#migrar" ? null : h("div", { style: "margin-top:6px" }, mig()))));
   upd(); check();
 }
 
@@ -136,6 +139,7 @@ function paintList() {
   const all = Object.values(S.chats).filter((c) => c.last), arch = all.filter((c) => c.arch);
   if (S.showArch && !arch.length) S.showArch = false;
   const chats = (S.showArch ? arch : all.filter((c) => !c.arch)).sort((a, b) => (b.pin || 0) - (a.pin || 0) || b.ts - a.ts);
+  if (ZP_OLD && S.newOk && !S.showArch) l.append(h("button", { class: "row arch-row moved-row", onclick: () => { location.href = ZP.nuevo + "/#migrar"; } }, icon("share"), h("div", { class: "mid" }, h("div", { class: "t" }, "Zeply tiene nueva dirección")), icon("back")));
   if (S.showArch) l.append(h("button", { class: "row arch-row", onclick: () => { S.showArch = false; paintList(); } }, icon("back"), h("div", { class: "mid" }, h("div", { class: "t" }, "Archivados"))));
   else if (arch.length) l.append(h("button", { class: "row arch-row", onclick: () => { S.showArch = true; paintList(); } }, icon("archive"), h("div", { class: "mid" }, h("div", { class: "t" }, "Archivados")), h("span", { class: "hint" }, arch.length)));
   if (!chats.length && !S.showArch && !arch.length) { l.append(h("div", { class: "empty" }, "Todavía no tienes chats.", h("br"), "Toca el botón + para buscar a alguien por su nombre o su número.")); return; }
@@ -427,6 +431,7 @@ window.addEventListener("online", () => { if (S.me) { startNet(); connectHub(); 
   await KV.open("cuchicheo");
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   S.me = await KV.get("me"); S.keys = await KV.get("keys");
+  if (ZP_OLD && S.me) { const mv = !!(await KV.get("migrated")); if (mv || (Date.now() > ZP.moveAt && (await newLive()))) { movedScreen(mv); return; } newLive().then((ok) => { if (ok) { S.newOk = true; if (S.view === "list") paintList(); } }); }
   if (S.me && !S.keys) { await resetAll(); return; }
   if (S.me) {
     S.contacts = (await KV.get("contacts")) || {}; await stLoad(); await pfLoad(); await mdLoad(); await stkLoad(); await tombLoad(); S.chats = (await KV.get("chats")) || {}; S.groups = (await KV.get("groups")) || {}; S.outbox = (await KV.get("outbox")) || {};
