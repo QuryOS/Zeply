@@ -113,6 +113,7 @@ function renderAuth() {
       err, btn, h("p", { class: "hint" }, "Se te asignará un número de teléfono falso para que te encuentren, además de tu nombre."),
       ZP_OLD || location.hash === "#migrar" ? null : h("div", { style: "margin-top:6px" }, mig()))));
   upd(); check();
+  if (!ZP_OLD && !S.welcomed) { S.welcomed = true; welcomeBack(); }
 }
 
 /* indicador de senal tipo wifi: nivel 0 a 3 */
@@ -139,7 +140,7 @@ function paintList() {
   const all = Object.values(S.chats).filter((c) => c.last), arch = all.filter((c) => c.arch);
   if (S.showArch && !arch.length) S.showArch = false;
   const chats = (S.showArch ? arch : all.filter((c) => !c.arch)).sort((a, b) => (b.pin || 0) - (a.pin || 0) || b.ts - a.ts);
-  if (ZP_OLD && S.newOk && !S.showArch) l.append(h("button", { class: "row arch-row moved-row", onclick: () => { location.href = ZP.nuevo + "/#migrar"; } }, icon("share"), h("div", { class: "mid" }, h("div", { class: "t" }, "Zeply tiene nueva dirección")), icon("back")));
+  if (!ZP_OLD && installEv && !isStandalone() && !S.showArch) l.append(h("button", { class: "row arch-row moved-row", onclick: doInstall }, icon("download"), h("div", { class: "mid" }, h("div", { class: "t" }, "Instalar actualización"))));
   if (S.showArch) l.append(h("button", { class: "row arch-row", onclick: () => { S.showArch = false; paintList(); } }, icon("back"), h("div", { class: "mid" }, h("div", { class: "t" }, "Archivados"))));
   else if (arch.length) l.append(h("button", { class: "row arch-row", onclick: () => { S.showArch = true; paintList(); } }, icon("archive"), h("div", { class: "mid" }, h("div", { class: "t" }, "Archivados")), h("span", { class: "hint" }, arch.length)));
   if (!chats.length && !S.showArch && !arch.length) { l.append(h("div", { class: "empty" }, "Todavía no tienes chats.", h("br"), "Toca el botón + para buscar a alguien por su nombre o su número.")); return; }
@@ -431,7 +432,7 @@ window.addEventListener("online", () => { if (S.me) { startNet(); connectHub(); 
   await KV.open("cuchicheo");
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   S.me = await KV.get("me"); S.keys = await KV.get("keys");
-  if (ZP_OLD && S.me) { const mv = !!(await KV.get("migrated")); if (mv || (Date.now() > ZP.moveAt && (await newLive()))) { movedScreen(mv); return; } newLive().then((ok) => { if (ok) { S.newOk = true; if (S.view === "list") paintList(); } }); }
+  if (ZP_OLD && S.me) { const mv = !!(await KV.get("migrated")); if (mv || (await newLive())) { movedScreen(mv); return; } }
   if (S.me && !S.keys) { await resetAll(); return; }
   if (S.me) {
     S.contacts = (await KV.get("contacts")) || {}; await stLoad(); await pfLoad(); await mdLoad(); await stkLoad(); await tombLoad(); S.chats = (await KV.get("chats")) || {}; S.groups = (await KV.get("groups")) || {}; S.outbox = (await KV.get("outbox")) || {};

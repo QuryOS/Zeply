@@ -25,17 +25,39 @@ let newLiveP = null;
 function newLive() {
   return newLiveP || (newLiveP = new Promise((res) => { const t = setTimeout(() => res(false), 5000); fetch(ZP.nuevo + "/icons/favicon-48.png?_=" + Date.now(), { mode: "no-cors", cache: "no-store" }).then(() => { clearTimeout(t); res(true); }, () => { clearTimeout(t); res(false); }); }));
 }
-/* en la direccion vieja, cuando ya se mudo o llego la fecha */
+Object.assign(ICON, { download: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>' });
+/* en la direccion vieja: bloquea la app hasta que la cuenta se pase (o ya se paso) */
+const isStandalone = () => { try { return matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; } catch (e) { return false; } };
 function movedScreen(already) {
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("on"));
   const go = () => { location.href = ZP.nuevo + (already ? "/" : "/#migrar"); };
+  const how = () => { const el = h("div", { class: "sheet" }, h("div", { style: "padding:14px 18px;display:grid;gap:10px" }, h("h3", { style: "margin:0" }, "Desinstalar esta versión"),
+    h("p", null, "1. Mantén presionado el icono de Zeply en tu pantalla de inicio."), h("p", null, "2. Toca Desinstalar (o Información de la app y luego Desinstalar)."), h("p", null, "3. Confirma. Tu cuenta ya está en la dirección nueva."),
+    h("button", { class: "btn", type: "button", onclick: () => el.remove() }, "Entendido"))); document.body.append(el); };
   document.body.append(h("div", { class: "view on moved", style: "display:grid;place-items:center;text-align:center;padding:24px;z-index:90" },
-    h("div", { style: "display:grid;gap:14px;justify-items:center;max-width:340px" },
+    h("div", { style: "display:grid;gap:14px;justify-items:center;max-width:340px;width:100%" },
       h("img", { src: "icons/icon-192.png", width: 84, height: 84, alt: "Zeply", style: "border-radius:20px" }),
-      h("h1", { style: "margin:0;font-size:1.4rem" }, "Zeply tiene nueva dirección"),
+      h("h1", { style: "margin:0;font-size:1.4rem" }, already ? "Tu cuenta ya está en la nueva dirección" : "Zeply tiene nueva dirección"),
       h("p", { class: "hint" }, ZP.nuevo.replace("https://", "")),
-      h("button", { class: "btn", type: "button", onclick: go }, "Abrir Zeply"))));
+      h("button", { class: "btn", type: "button", onclick: go }, already ? "Abrir Zeply" : "Pasar mi cuenta"),
+      already && isStandalone() ? h("button", { class: "btn danger", type: "button", style: "margin-top:4px", onclick: how }, "Desinstalar esta versión") : null)));
 }
+/* en la direccion nueva: cuadro flotante para quien abre sin cuenta */
+function welcomeBack(onNew) {
+  const el = h("div", { class: "sheet", style: "align-items:center;z-index:80" }, h("div", { style: "border-radius:18px;padding:20px 18px;display:grid;gap:12px;width:min(92%,380px)" },
+    h("img", { src: "icons/icon-192.png", width: 64, height: 64, alt: "Zeply", style: "border-radius:16px;justify-self:center" }),
+    h("h3", { style: "margin:0;text-align:center" }, "Bienvenido a Zeply"),
+    migrateButton("Traer mi cuenta", "cliente", () => location.replace(location.pathname), true),
+    h("button", { class: "btn ghost", type: "button", onclick: () => { el.remove(); onNew && onNew(); } }, "Crear cuenta nueva")));
+  document.body.append(el);
+}
+/* instalar la app nueva (Chrome avisa cuando se puede) */
+let installEv = null;
+if (!ZP_OLD) {
+  addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEv = e; try { if (typeof paintList === "function" && S.view === "list") paintList(); } catch (x) {} });
+  addEventListener("appinstalled", () => { installEv = null; try { if (typeof paintList === "function" && S.view === "list") paintList(); } catch (x) {} });
+}
+async function doInstall() { if (!installEv) return; const e = installEv; installEv = null; try { e.prompt(); await e.userChoice; } catch (x) {} try { paintList(); } catch (x) {} }
 /* pantalla de la nueva direccion: boton para traer lo de la vieja */
 function migrateButton(label, which, onok, primary) {
   const err = h("p", { class: "err", hidden: true }), btn = h("button", { class: "btn" + (primary ? "" : " ghost"), type: "button" }, label);
