@@ -1,46 +1,588 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Zeply</title>
-<meta name="description" content="Mensajería cifrada entre teléfonos con un servidor casero.">
-<meta name="robots" content="noindex">
-<meta name="theme-color" content="#0462fe">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/estilos.css">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Jóvenes en acción, 4.º periodo</title>
+<style>
+:root{color-scheme:dark;--fondo:#0e123d;--vidrio:rgba(255,255,255,.12);--borde:rgba(255,255,255,.28)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:var(--fondo);color:#fff;font:16px system-ui,sans-serif}
+header{text-align:center;padding:28px 16px 8px}h1{margin:0;font-size:1.5rem}h2{margin:6px 0 0;font-size:.95rem;font-weight:500;opacity:.8}
+main,.caja{max-width:640px;margin:auto;padding:12px}
+.caja{max-width:360px;margin:20px auto;padding:24px;background:var(--vidrio);border:1px solid var(--borde);border-radius:24px;width:calc(100% - 32px)}
+.caja h3{margin:0;text-align:center}label{display:block;margin:14px 0;font-size:.9rem}
+input,button,select{font:inherit;color:#fff;background:var(--vidrio);border:1px solid var(--borde);border-radius:14px;padding:11px}
+input{width:100%;margin-top:4px}input::placeholder{color:#c9cbe0}option{color:#000;background:#fff}
+button{cursor:pointer}.principal{width:100%;font-weight:700;margin-top:10px;background:rgba(255,255,255,.24)}
+#error{text-align:center;color:#ffc2c2}
+.joven{background:var(--vidrio);border-radius:18px;padding:10px;margin:8px 0}
+.nombre{display:flex;gap:10px;align-items:center;width:100%;border:0;background:none;padding:0 0 8px;text-align:left}
+.num{background:var(--vidrio);border:1px solid var(--borde);border-radius:10px;min-width:42px;padding:4px;text-align:center;font-weight:800}
+.semanas{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.semanas button{padding:7px 0;font-size:.8rem}
+.semanas button[aria-expanded=true]{background:rgba(255,255,255,.4)}
+.dias{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px}
+.dias button{padding:6px 0;font-size:.75rem;line-height:1.35;border-radius:10px;background:rgba(255,255,255,.3)}
+.dias button[aria-pressed=true]{background:#000;border-color:#fff;font-weight:700}
+.dias button:disabled{cursor:default}
+footer{position:sticky;bottom:0;background:var(--fondo);padding:8px 0;display:flex;gap:8px}footer .principal{margin:0}
+dialog{color:#fff;background:var(--fondo);border:1px solid var(--borde);border-radius:20px;width:min(92vw,420px)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+table{width:100%;border-collapse:collapse;background:var(--vidrio);font-size:.75rem}th,td{border:1px solid var(--borde);padding:6px 3px;text-align:center;overflow-wrap:anywhere}
+details{margin:10px 0;background:var(--vidrio);border-radius:14px;padding:0 10px}summary{cursor:pointer;font-weight:700;padding:11px 0}.tabla{overflow-x:auto;padding-bottom:10px}
+html,body{touch-action:pan-x pan-y}
+*{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input{-webkit-user-select:text;user-select:text}
+.turnos{display:grid;grid-template-columns:64px repeat(5,1fr);gap:5px;align-items:center;text-align:center;font-size:.72rem}
+.turnos button{height:38px;padding:0;border-radius:10px;background:rgba(255,255,255,.3)}
+.turnos button[aria-pressed=true]{background:#000;border-color:#fff}
+.turnos button:disabled{cursor:default}
+.cabeza{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.cabeza .nombre{flex:1;min-width:0;padding:0}.num{flex:none}
+.texto{flex:1;min-width:0;overflow:hidden;white-space:nowrap}.texto span{display:inline-block}
+.texto span.largo{animation:desliza 5s ease-in-out infinite alternate}
+@keyframes desliza{0%,20%{transform:translateX(0)}80%,100%{transform:translateX(var(--d))}}
+.horas{flex:none;min-width:56px;padding:6px 8px;font-weight:800;font-size:.85rem}
+.joven.completo{background:#14803f}
+.ficha p{margin:10px 4px}.ficha input[type=checkbox]{width:22px;height:22px;margin:0 8px 0 0;vertical-align:middle;accent-color:#000}
+.joven{content-visibility:auto;contain-intrinsic-size:auto 175px}
+.galeria{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:10px}.galeria img{width:100%;height:140px;object-fit:cover;border-radius:12px}.galeria p{margin:4px 0 0;font-size:.72rem}
+#vfc img{width:100%;border-radius:12px;margin:4px 0}#vfc h3{margin:0;text-transform:capitalize}#vfc h4{margin:14px 0 4px}#vfc p{margin:2px 0;font-size:.85rem}dialog{max-height:85vh;overflow:auto}
+.opt{display:block;text-align:left;margin:6px 0}.opt[aria-pressed=true]{background:rgba(255,255,255,.4);border-color:#fff}
+.joven.edit{outline:2px dashed #fff;outline-offset:-2px}.joven.edit .num{background:#fff;color:#0e123d}.joven.vetado{border:1px dashed #ff9b9b;background:rgba(255,80,80,.22)}#ayuda{font-size:.8rem;opacity:.85;margin:6px 2px}
+.turnos button.sin{opacity:.2}
+dialog{overflow-x:hidden}
+dialog[open]{animation:aparece .32s cubic-bezier(.2,.8,.2,1)}
+dialog[open]::backdrop{animation:fundir .32s ease-out}
+dialog.cerrando{animation:desaparece .22s ease-in forwards}
+dialog.cerrando::backdrop{animation:fundir .22s ease-in reverse forwards}
+@keyframes aparece{from{opacity:0;transform:translateY(28px) scale(.93)}to{opacity:1;transform:none}}
+@keyframes desaparece{to{opacity:0;transform:translateY(20px) scale(.95)}}
+@keyframes fundir{from{opacity:0}to{opacity:1}}
+.carrusel{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none;padding:2px 0 6px}
+.carrusel::-webkit-scrollbar{display:none}
+.carrusel .slide{flex:0 0 74%;scroll-snap-align:center}
+#vfc .slide img{width:100%;height:170px;object-fit:cover;border-radius:14px;margin:0}
+#vfc .slide p{margin:4px 2px 0;font-size:.75rem;text-align:center;opacity:.85}
+.exito{position:relative;min-height:340px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;animation:fundir .35s ease-out}
+.exito .x{position:absolute;top:0;right:0;width:40px;height:40px;padding:0;border-radius:50%}
+.vis{width:104px;height:104px;margin-bottom:10px;animation:pop .5s .1s cubic-bezier(.2,1.4,.4,1) both}
+.vis circle{fill:rgba(46,204,113,.18);stroke:#2ecc71;stroke-width:3;stroke-dasharray:151;stroke-dashoffset:151;animation:trazo .6s ease-out forwards}
+.vis path{fill:none;stroke:#2ecc71;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:trazo .4s .5s ease-out forwards}
+.exito h3{animation:sube .5s .7s both}.exito p,.exito .mas{animation:sube .5s .85s both}
+@keyframes trazo{to{stroke-dashoffset:0}}
+@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes sube{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+dialog.ok #vfx{display:none}
+.aviso{color:#ff4d4d;background:rgba(255,0,0,.12);border:2px solid #ff4d4d;border-radius:14px;font-size:1.25rem;font-weight:900;text-align:center;text-transform:uppercase;padding:10px;margin:2px 0 10px;line-height:1.2}
+.punto{display:inline-block;width:10px;height:10px;border-radius:50%;background:#888;margin-right:8px}.punto.ver{background:#2ecc71;box-shadow:0 0 8px #2ecc71}.punto.rojo{background:#ff4d4d}
+</style>
 </head>
 <body>
-<div id="v-auth" class="view" hidden></div>
-<div id="v-list" class="view" hidden></div>
-<div id="v-chat" class="view" hidden></div>
-<div id="v-search" class="view" hidden></div>
-<div id="v-group" class="view" hidden></div>
-<div id="v-profile" class="view" hidden></div>
-<div id="v-settings" class="view" hidden></div>
-<div id="toast" class="toast" hidden></div>
+<header><h1>Jóvenes en acción 4.º periodo</h1><h2>Lista MIT - Machala</h2></header>
 
-<!-- Libreria de conexion entre telefonos (PeerJS) -->
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s)"></script>
-<script src="js/config.js"></script>
-<script src="js/comun.js"></script>
-<script src="js/cliente-red.js"></script>
-<script src="js/voz.js"></script>
-<script src="js/estados.js"></script>
-<script src="js/llamadas.js"></script>
-<script src="js/perfil.js"></script>
-<script src="js/stickers.js"></script>
-<script src="js/extras.js"></script>
-<script src="js/ajustes.js"></script>
-<script src="js/mapa.js"></script>
-<script src="js/recorte.js"></script>
-<script src="js/efectos.js"></script>
-<script src="js/tienda.js"></script>
-<script src="js/medios.js"></script>
-<script src="js/chats.js"></script>
-<script src="js/cliente-ui.js"></script>
+<div class="caja" id="login">
+  <h3>Iniciar sesión</h3>
+  <label>Usuario <input id="usuario" placeholder="Escribe tu usuario" autocapitalize="none" autocomplete="username"></label>
+  <label>Contraseña <input id="clave" type="password" placeholder="Escribe tu contraseña" autocomplete="current-password"></label>
+  <label><input type="checkbox" style="width:auto" onchange="clave.type=this.checked?'text':'password'"> Mostrar contraseña</label>
+  <button class="principal" id="entrar">Entrar</button>
+  <button class="principal" id="huella" hidden>Entrar con huella</button>
+  <p id="error" role="alert"></p>
+  <button class="principal" id="natural">Usuario natural (solo ver)</button>
+  <div id="soy" hidden>
+    <label>Tu cédula <input id="miCed" inputmode="numeric" maxlength="10"></label>
+    <button class="principal" id="verificar">Entrar</button>
+  </div>
+</div>
+
+<main id="app" hidden>
+  <button id="salir">Cerrar sesión</button>
+  <button id="activar" hidden>Activar huella</button>
+  <a href="recepcion.html" id="recep" hidden><button>Recibir asistencias</button></a>
+  <details><summary>Lugares donde toca asistir</summary><div class="tabla"><table id="lugares"><tr><th>Día</th><th>8AM a 12PM</th><th>12PM a 4PM</th></tr></table></div></details>
+  <input id="buscar" type="search" placeholder="Buscar por número o nombre">
+  <p id="nadie" hidden>No hay nadie con ese número o nombre.</p>
+  <div id="lista"></div>
+  <footer id="pie">
+    <select id="cual" aria-label="Semana a descargar"><option value="0">Semana 1</option><option value="1">Semana 2</option><option value="2">Semana 3</option><option value="3">Semana 4</option></select>
+    <button class="principal" id="realizado">Realizado</button>
+  </footer>
+</main>
+
+<dialog id="vf"><div id="vfc"></div><button class="principal" id="vfx">Cerrar</button></dialog>
+<script src="datos.js"></script>
+<script src="lugares.js"></script>
+<script src="avisos.js"></script>
+<script src="cedulas-cifradas.js"></script>
+<script src="verificacion.js"></script>
+<script src="sitios.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const HASH = "a5b4e73a557a8cdc11c3ace898a1bbfd78772900bc2548ddfdd1126228f588fa";
+const iso = d => [d.getFullYear(), d.getMonth()+1, d.getDate()].map(n => String(n).padStart(2,"0")).join("-");
+const fecha = s => new Date(s + "T12:00");
+const sumar = (d,n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
+const lunes = d => sumar(d, -((d.getDay()+6)%7));
+let db, local = {}, cedulas = {}, soloVer = false;
+window.ASISTENCIA = {};
+window.BITACORAS = {};
+
+// IndexedDB
+const abrir = () => new Promise((ok,no) => {
+  const r = indexedDB.open("listaMIT",1);
+  r.onupgradeneeded = () => r.result.createObjectStore("datos");
+  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+});
+function guardar(k,v){
+  local[k] = v;
+  const t = db.transaction("datos","readwrite");
+  t.objectStore("datos").put(v,k);
+  t.onabort = () => alert("No se pudo guardar. Revisa el espacio del teléfono.");
+}
+const leer = () => new Promise((ok,no) => {
+  const r = db.transaction("datos").objectStore("datos").openCursor();
+  r.onsuccess = () => { const c = r.result; if(!c) return ok(); local[c.key] = c.value; c.continue(); };
+  r.onerror = () => no(r.error);
+});
+
+// Carga un archivo por cada semana desde INICIO; si no existe, lo ignora
+function cargarArchivos(){
+  const tareas = [];
+  for(let d = lunes(fecha(INICIO)); d <= new Date() && d < sumar(lunes(fecha(INICIO)),28); d = sumar(d,7)){
+    tareas.push(new Promise(fin => {
+      const s = document.createElement("script");
+      s.src = `asistencia/asistencia-${iso(d)}.js?v=${Date.now()}`;
+      s.onload = s.onerror = fin;
+      document.head.append(s);
+    }));
+  }
+  return Promise.all(tareas);
+}
+
+const asistio = (f,n) => local[f+"|"+n] ?? (ASISTENCIA[f] || []).includes(n);
+const dias = s => [0,1,2,3,4,5,6].map(i => sumar(lunes(fecha(INICIO)), s*7+i));
+const limpio = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+
+function pintar(){
+  $("lista").textContent = "";
+  JOVENES.forEach(([n,nom]) => {
+    const caja = document.createElement("div"); caja.className = "joven";
+    const b = document.createElement("button"); b.className = "nombre";
+    const num = document.createElement("span"); num.className = "num"; num.textContent = n;
+    const texto = document.createElement("span"); texto.className = "texto";
+    texto.append(document.createElement("span")); texto.firstChild.textContent = nom;
+    b.append(num, texto);
+    const horas = document.createElement("button"); horas.className = "horas"; let info, editando = false;
+    const vetado = !soloVer && local["veto"+n];
+    caja.classList.toggle("vetado", !!vetado);
+    const etiqueta = v => { caja.classList.toggle("vetado", v); texto.firstChild.textContent = (v ? "⛔ " : "") + nom; };
+    etiqueta(!!vetado);
+    const alternar = () => {
+      if(info){ info.remove(); info = null; tabla.hidden = false; }
+      else { info = ficha(n, etiqueta); tabla.hidden = true; caja.append(info); }
+    };
+    b.onclick = e => { if(!soloVer && e.target.closest(".num")){ editando = !editando; caja.classList.toggle("edit", editando); } else alternar(); };
+    b.oncontextmenu = e => { e.preventDefault(); alternar(); };
+    const tabla = document.createElement("div"); tabla.className = "turnos";
+    const fechas = dias(Number($("cual").value)).slice(0,5);
+    const nombres = ["Lun","Mar","Mié","Jue","Vie"];
+    const contar = () => {
+      const total = 4 * fechas.flatMap(d => SUFIJOS.map(t => iso(d)+t)).filter(f => asistio(f,n)).length;
+      horas.textContent = total + " h";
+      horas.setAttribute("aria-label", total + " horas esta semana");
+      caja.classList.toggle("completo", total >= 12);
+    };
+    contar(); horas.onclick = () => alternar();
+    tabla.append(document.createElement("span"));
+    fechas.forEach((d,i) => {
+      const t = document.createElement("span"); t.textContent = nombres[i] + " " + d.getDate(); tabla.append(t);
+    });
+    SLOTS.slice(0,2).forEach(([turno,hora], idx) => {
+      const t = document.createElement("span"); t.textContent = hora; tabla.append(t);
+      fechas.forEach((d,i) => {
+        const dia = iso(d), f = dia + turno, c = document.createElement("button");
+        const marcar = () => { const si = asistio(f,n); c.setAttribute("aria-pressed", si); c.textContent = si ? "✓" : ""; };
+        c.setAttribute("aria-label", nombres[i] + " " + hora);
+        marcar();
+        c.onclick = () => {
+          if(soloVer || !editando){ if(asistio(f,n)) abrirDia(n, dia); return; }
+          guardar(f+"|"+n, !asistio(f,n)); marcar(); contar();
+        };
+        c.oncontextmenu = e => { e.preventDefault(); if(asistio(f,n)) abrirDia(n, dia); };
+        tabla.append(c);
+      });
+    });
+    const cabeza = document.createElement("div"); cabeza.className = "cabeza";
+    cabeza.append(b,horas);
+    caja.dataset.num = n; caja.dataset.nombre = limpio(nom);
+    if(AV[n] && AV[n].texto){ const av = document.createElement("div"); av.className = "aviso"; av.textContent = AV[n].texto; caja.append(cabeza, av, tabla); }
+    else caja.append(cabeza,tabla); $("lista").append(caja);
+  });
+  document.querySelectorAll(".texto").forEach(t => {
+    const sobra = t.firstChild.offsetWidth - t.clientWidth;
+    if(sobra > 0){ t.firstChild.style.setProperty("--d", -sobra + "px"); t.firstChild.className = "largo"; }
+  });
+  filtrar();
+}
+function filtrar(){
+  const q = limpio($("buscar").value.trim()), esNumero = /^\d+$/.test(q), partes = q.split(/\s+/);
+  let hay = false;
+  for(const c of $("lista").children){
+    c.hidden = !!q && !(esNumero ? c.dataset.num === String(Number(q)) : partes.every(p => c.dataset.nombre.includes(p)));
+    if(!c.hidden) hay = true;
+  }
+  $("nadie").hidden = hay;
+}
+
+const ultima = () => BITACORAS[Math.max(0, ...Object.keys(BITACORAS).map(Number))] || [];
+const bitacora = n => local["bit"+n] ?? ultima().includes(n);
+function ficha(n, alCambiar){
+  const caja = document.createElement("div"); caja.className = "ficha";
+  const total = 4 * [0,1,2,3].flatMap(s => dias(s).slice(0,5)).flatMap(d => SUFIJOS.map(t => iso(d)+t)).filter(f => asistio(f,n)).length;
+  caja.innerHTML = '<p class="ced">Cédula: <b></b></p><p>Horas completas del mes: <strong></strong></p><p><label><input type="checkbox"> Bitácora subida al sistema</label></p>';
+  const check = caja.querySelector("input");
+  caja.querySelector("strong").textContent = total + " h";
+  caja.querySelector(".ced").hidden = soloVer;
+  caja.querySelector("b").textContent = cedulas[n] || "sin cargar";
+  if(!soloVer){
+    const v = local["veto"+n], p = document.createElement("div");
+    p.innerHTML = '<p><label><input type="checkbox" class="vc"> No asiste a mis mingas</label></p><p class="vm"><input class="vt" maxlength="120" placeholder="Motivo: hechos concretos (qué pasó y cuándo)"></p>';
+    const vc = p.querySelector(".vc"), vt = p.querySelector(".vt"), vm = p.querySelector(".vm");
+    vc.checked = !!v; vt.value = v ? v.m : ""; vm.hidden = !v;
+    const salvar = () => { guardar("veto"+n, vc.checked ? {m:vt.value.trim(), f:iso(new Date())} : null); if(alCambiar) alCambiar(vc.checked); };
+    vc.onchange = () => { vm.hidden = !vc.checked; salvar(); };
+    vt.onchange = salvar;
+    caja.append(p);
+  }
+  if(!soloVer) caja.append(misFotos(n));
+  if(soloVer){
+    const partes = [...caja.children], aviso = document.createElement("p");
+    partes.forEach(p => p.hidden = true);
+    aviso.textContent = "Verificando…"; caja.append(aviso);
+    const c = localStorage.getItem("yo") ? JSON.parse(localStorage.getItem("yo")).c : "";
+    esMia(c, n).then(si => {
+      if(!si) return aviso.textContent = "Solo puedes ver tu propia información.";
+      aviso.remove(); partes.forEach(p => p.hidden = false);
+      caja.querySelector("b").textContent = c;
+      caja.append(misFotos(n), formSubida(n, c));
+    });
+  }
+  return caja;
+}
+window.FOTOS = {};
+function cargarFotos(){
+  const t = [], tope = sumar(fecha(INICIO), 40);
+  for(let d = fecha(INICIO); d <= new Date() && d < tope; d = sumar(d,1)) for(const k of [1,2]) t.push(new Promise(fin => {
+    const s = document.createElement("script");
+    s.src = "fotos/" + iso(d) + "/datos-" + k + ".js?v=" + Date.now();
+    s.onload = s.onerror = fin; document.head.append(s);
+  }));
+  return Promise.all(t);
+}
+function misFotos(n){
+  const nom = JOVENES.find(j => j[0] === n)[1], b = document.createElement("button");
+  b.className = "principal"; b.textContent = soloVer ? "Descargar mis fotos" : "Descargar fotos";
+  b.onclick = () => {
+    const lista = Object.keys(FOTOS).sort().flatMap(d => FOTOS[d].filter(e => e.n === n).map(e => ({...e, d})));
+    if(!lista.length) return alert("Todavía no hay fotos de asistencia.");
+    descargarFotos(lista, n, nom, b);
+  };
+  return b;
+}
+const verif = {};
+let carruseles = [], ultimoCodigo = "";
+const limpiarCarruseles = () => { carruseles.forEach(clearInterval); carruseles = []; };
+function abrirVentana(){ const d = $("vf"); d.classList.remove("ok", "cerrando"); if(!d.open) d.showModal(); }
+function cerrarSuave(){
+  const d = $("vf"); if(!d.open || d.classList.contains("cerrando")) return;
+  d.classList.add("cerrando");
+  setTimeout(() => { d.close(); d.classList.remove("cerrando"); }, 220);
+}
+function carrusel(items, dia){
+  const w = document.createElement("div"); w.className = "carrusel";
+  items.forEach(e => {
+    const s = document.createElement("div"), im = document.createElement("img"), p = document.createElement("p");
+    s.className = "slide"; im.loading = "lazy"; im.src = "fotos/" + dia + "/" + e.f; im.onclick = () => window.open(im.src);
+    p.textContent = [e.lugar, e.hora].filter(Boolean).join(" · "); s.append(im, p); w.append(s);
+  });
+  if(items.length > 1){
+    let pausa = 0; const parar = () => { pausa = Date.now() + 6000; };
+    ["pointerdown", "touchstart", "wheel"].forEach(ev => w.addEventListener(ev, parar, {passive:true}));
+    carruseles.push(setInterval(() => {
+      if(Date.now() < pausa) return;
+      const paso = w.firstChild.offsetWidth + 10, fin = w.scrollWidth - w.clientWidth - 6;
+      w.scrollTo({left: w.scrollLeft >= fin ? 0 : w.scrollLeft + paso, behavior:"smooth"});
+    }, 3500));
+  }
+  return w;
+}
+async function abrirDia(n, dia){
+  const d = $("vf"), c = $("vfc"), nom = JOVENES.find(j => j[0] === n)[1];
+  limpiarCarruseles(); c.textContent = "Verificando…"; abrirVentana();
+  let ok = !soloVer;
+  if(soloVer){
+    const yo = JSON.parse(localStorage.getItem("yo") || "null");
+    ok = verif[n] ?? (verif[n] = await esMia(yo ? yo.c : "", n));
+  }
+  c.textContent = "";
+  const t = document.createElement("h3"); t.textContent = fecha(dia).toLocaleDateString("es-EC", {weekday:"long", day:"numeric", month:"long"}); c.append(t);
+  const sub = document.createElement("p"); sub.textContent = n + ". " + nom; c.append(sub);
+  if(!ok){ const p = document.createElement("p"); p.textContent = "Solo puedes ver tus propias fotos."; c.append(p); return; }
+  ["8AM a 12PM", "12PM a 4PM"].forEach(turno => {
+    const h4 = document.createElement("h4"); h4.textContent = turno; c.append(h4);
+    const fotos = (FOTOS[dia] || []).filter(e => e.n === n && e.turno === turno);
+    if(!fotos.length){ const p = document.createElement("p"); p.textContent = "Sin fotos en este horario."; c.append(p); }
+    else c.append(carrusel(fotos, dia));
+  });
+  const otras = (FOTOS[dia] || []).filter(e => e.n === n && e.turno !== "8AM a 12PM" && e.turno !== "12PM a 4PM");
+  if(otras.length){
+    const h4 = document.createElement("h4"); h4.textContent = "Horario no registrado"; c.append(h4);
+    c.append(carrusel(otras, dia));
+  }
+}
+async function descargarFotos(lista, n, nom, btn){
+  const txt = btn.textContent; btn.disabled = true; btn.textContent = "Preparando…";
+  try{
+    if(!window.JSZip) await new Promise((ok,no) => {
+      const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+      s.onload = ok; s.onerror = () => no(new Error("revisa tu internet")); document.head.append(s);
+    });
+    const z = new JSZip(), cuenta = {};
+    for(const e of lista){
+      const k = e.d + e.turno; cuenta[k] = (cuenta[k] || 0) + 1;
+      z.file(e.d + " " + e.turno.replace(/ /g,"") + " " + cuenta[k] + ".jpg", await (await fetch("fotos/" + e.d + "/" + e.f)).blob());
+    }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(await z.generateAsync({type:"blob"}));
+    a.download = n + "-" + nom.replace(/ /g,"_") + "-asistencias.zip"; a.click();
+  }catch(e){ alert("No se pudieron descargar las fotos: " + e.message); }
+  btn.disabled = false; btn.textContent = txt;
+}
+const LUG = typeof LUGARES !== "undefined" ? LUGARES : {};
+const AV = typeof AVISOS !== "undefined" ? AVISOS : {};
+const SUFIJOS = ["M","T"];
+const SLOTS = [["M","8AM a 12PM"],["T","12PM a 4PM"],["M2","8AM a 12PM · extra"],["T2","12PM a 4PM · extra"]];
+const TURNO = ["8AM a 12PM","12PM a 4PM","8AM a 12PM","12PM a 4PM"];
+const lugarDe = (dia, i) => (LUG[dia] || [])[i] || "";
+Object.keys(LUG).sort().reverse().forEach(dia => {
+  const fila = $("lugares").insertRow();
+  fila.insertCell().textContent = fecha(dia).toLocaleDateString("es-EC", {weekday:"short", day:"numeric", month:"short"});
+  [[0,2],[1,3]].forEach(par => { const td = fila.insertCell(); td.style.whiteSpace = "pre-line"; td.textContent = par.map(i => lugarDe(dia, i)).filter(Boolean).join("\n") || "—"; });
+});
+const cargarPeer = () => window.Peer ? Promise.resolve() : new Promise((ok,no) => {
+  const s = document.createElement("script");
+  s.src = "https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js";
+  s.onload = ok; s.onerror = () => no(new Error("No se pudo cargar la conexión. Revisa tu internet."));
+  document.head.append(s);
+});
+async function comprimir(f){
+  const img = await createImageBitmap(f), s = Math.min(1, 1024 / Math.max(img.width, img.height));
+  const cv = document.createElement("canvas"); cv.width = Math.round(img.width*s); cv.height = Math.round(img.height*s);
+  cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+  return (await new Promise(r => cv.toBlob(r, "image/jpeg", .65))).arrayBuffer();
+}
+const conectar = (peer, cod) => new Promise((ok,no) => {
+  const t = setTimeout(() => no(new Error("No se pudo conectar. Revisa el código y que la recepción siga abierta.")), 20000);
+  peer.on("error", e => { clearTimeout(t); no(new Error(e.type === "peer-unavailable" ? "Código incorrecto o la recepción ya cerró." : "Error de conexión: " + e.type)); });
+  peer.on("open", () => { const c = peer.connect("mitlist-" + cod, {reliable:true}); c.on("open", () => { clearTimeout(t); ok(c); }); });
+});
+const SALAS = ["mitlist-ec-1", "mitlist-ec-2"];
+const conectarSala = peer => new Promise((ok,no) => {
+  let i = 0, actual = null;
+  const prueba = () => {
+    if(i >= SALAS.length) return no(new Error("La recepción no está abierta en este momento."));
+    let listo = false; const id = SALAS[i++];
+    const t = setTimeout(() => siguiente(), 8000);
+    const siguiente = () => { if(!listo){ listo = true; clearTimeout(t); prueba(); } };
+    actual = siguiente;
+    const c = peer.connect(id, {reliable:true});
+    c.on("open", () => { if(!listo){ listo = true; clearTimeout(t); ok(c); } });
+  };
+  peer.on("error", e => { if(e.type === "peer-unavailable"){ if(actual) actual(); } else no(new Error("Error de conexión: " + e.type)); });
+  peer.on("open", prueba);
+});
+const enviarUna = (c, d) => new Promise((ok,no) => {
+  const t = setTimeout(() => no(new Error("El receptor no respondió.")), 40000);
+  c.once("data", r => { clearTimeout(t); ok(r); }); c.send(d);
+});
+function formSubida(n, ced){
+  const caja = document.createElement("div"), abrir = document.createElement("button");
+  abrir.className = "principal"; abrir.textContent = "Subir asistencia";
+  abrir.onclick = () => abrirSubida(n, ced);
+  caja.append(abrir); return caja;
+}
+function abrirSubida(n, ced){
+  const d = $("vf"), c = $("vfc"), hoyIso = iso(new Date());
+  if(AV[n] && AV[n].sinFotos){
+    limpiarCarruseles(); c.innerHTML = '<h3>Subir asistencia</h3><p class="aviso">Subida de fotos no habilitada</p><p>La subida de fotos no está habilitada para ti en este momento.</p>';
+    abrirVentana(); return;
+  }
+  const dias = Object.keys(LUG).filter(x => x <= hoyIso).sort().reverse();
+  c.innerHTML = '<h3>Subir asistencia</h3><label>Día <select class="dia"></select></label><div class="opts"></div><div class="envio" hidden><label>Fotos de la asistencia (hasta 8) <input class="fotos" type="file" accept="image/*" multiple></label><button class="principal env" disabled>Enviar foto</button></div><p class="linea"><i class="punto"></i><span class="est" role="status"></span></p>';
+  const q = s => c.querySelector(s), est = t => q(".est").textContent = t;
+  limpiarCarruseles(); abrirVentana();
+  if(!dias.length){ est("Todavía no hay lugares registrados."); return; }
+  const dia = q(".dia"); let elegido = null, peer = null, con = null, espera = null, abierto = false;
+  const punto = k => { const p = q(".punto"); if(p) p.className = "punto " + k; };
+  const refrescar = () => { const b = q(".env"); if(b) b.disabled = !(abierto && elegido); };
+  const cerrar = () => { abierto = false; if(peer){ try{ peer.destroy(); }catch(e){} } peer = con = null; refrescar(); };
+  d.addEventListener("close", cerrar, {once:true});
+  const comprobar = async () => {
+    cerrar(); punto(""); est("Comprobando recepción…");
+    try{
+      await cargarPeer(); peer = new Peer();
+      const nueva = await conectarSala(peer); con = nueva;
+      nueva.on("data", m => {
+        if(m && m.tipo === "estado"){ abierto = !!m.abierto; punto(abierto ? "ver" : "rojo"); est(abierto ? "✅ Recepción abierta." : "La recepción está cerrada."); refrescar(); }
+        else if(espera) espera(m);
+      });
+      nueva.on("close", () => { abierto = false; punto("rojo"); est("La recepción se cerró. Ya no puedes enviar."); refrescar(); });
+    }catch(e){ punto("rojo"); est("❌ " + e.message); }
+  };
+  dias.forEach(x => dia.add(new Option(fecha(x).toLocaleDateString("es-EC", {weekday:"long", day:"numeric", month:"long"}), x)));
+  dia.value = dias.includes(hoyIso) ? hoyIso : dias[0];
+  const opciones = () => {
+    const o = q(".opts"); o.textContent = ""; elegido = null; q(".envio").hidden = true; refrescar();
+    TURNO.forEach((t,i) => {
+      const lugar = lugarDe(dia.value, i); if(!lugar) return;
+      const b = document.createElement("button"); b.className = "opt"; b.setAttribute("aria-pressed", false);
+      b.innerHTML = "<b></b><br><span></span>"; b.children[0].textContent = t; b.children[2].textContent = lugar;
+      b.onclick = () => {
+        elegido = {t, lugar}; [...o.children].forEach(x => x.setAttribute("aria-pressed", x === b));
+        const nuevo = q(".envio").hidden; q(".envio").hidden = false; refrescar();
+      };
+      o.append(b);
+    });
+    if(!o.children.length) o.textContent = "Ese día no tiene lugar registrado.";
+  };
+  dia.onchange = opciones; opciones(); comprobar();
+  q(".env").onclick = async () => {
+    const fotos = [...q(".fotos").files];
+    if(!fotos.length) return est("Elige la foto.");
+    if(fotos.length > 8) return est("Elegiste " + fotos.length + " fotos. Envía máximo 8 a la vez y luego manda las demás en otro envío.");
+    q(".env").disabled = true;
+    try{
+      const nombre = JOVENES.find(j => j[0] === n)[1];
+      for(let i = 0; i < fotos.length; i++){
+        est("Enviando foto " + (i+1) + " de " + fotos.length + "…");
+        const buf = await comprimir(fotos[i]);
+        const r = await new Promise((ok,no) => {
+          const t = setTimeout(() => no(new Error("El receptor no respondió.")), 40000);
+          espera = m => { clearTimeout(t); espera = null; ok(m); };
+          con.send({tipo:"envio", nombre, cedula:ced, dia:dia.value, lugar:elegido.lugar, turno:elegido.t, foto:buf});
+        });
+        if(!r.ok) throw new Error(r.msg);
+      }
+      cerrar();
+      c.innerHTML = '<div class="exito"><button class="x" aria-label="Cerrar">✕</button><svg class="vis" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M14 27l8 8 16-17"/></svg><h3>¡Se subió correctamente!</h3><p>Tu asistencia fue enviada.</p><button class="principal mas">Subir más asistencias</button></div>';
+      d.classList.add("ok");
+      c.querySelector(".x").onclick = cerrarSuave;
+      c.querySelector(".mas").onclick = () => abrirSubida(n, ced);
+    }catch(e){ est("❌ " + e.message); }
+    finally{ refrescar(); }
+  };
+}
+const bytes64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function cargarCedulas(){
+  if(!window.CIFRADO) return;
+  let base = local.claveCed;
+  if(!base){
+    const clave = prompt("Clave de las cédulas (solo se pide una vez)");
+    if(!clave) return;
+    base = await crypto.subtle.importKey("raw", new TextEncoder().encode(clave.trim().toUpperCase()), "PBKDF2", false, ["deriveKey"]);
+  }
+  try{
+    const k = await crypto.subtle.deriveKey({name:"PBKDF2", salt:bytes64(CIFRADO.salt), iterations:600000, hash:"SHA-256"}, base, {name:"AES-GCM", length:256}, false, ["decrypt"]);
+    const claro = await crypto.subtle.decrypt({name:"AES-GCM", iv:bytes64(CIFRADO.iv)}, k, bytes64(CIFRADO.data));
+    cedulas = JSON.parse(new TextDecoder().decode(claro));
+    if(!local.claveCed) guardar("claveCed", base);
+  }catch(e){ alert("Clave de cédulas incorrecta. Cierra y vuelve a abrir la app para intentarlo."); }
+}
+
+// Huella (WebAuthn): bloqueo de pantalla de este teléfono
+const azar = () => crypto.getRandomValues(new Uint8Array(32));
+$("activar").onclick = async () => {
+  try{
+    const c = await navigator.credentials.create({publicKey:{
+      challenge:azar(), rp:{name:"Lista MIT"}, user:{id:azar(), name:"ListaMIT", displayName:"Lista MIT"},
+      pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],
+      authenticatorSelection:{authenticatorAttachment:"platform", userVerification:"required"}
+    }});
+    localStorage.setItem("huella", btoa(String.fromCharCode(...new Uint8Array(c.rawId))));
+    $("activar").hidden = true; alert("Huella activada.");
+  }catch(e){ alert("No se pudo activar la huella en este teléfono o navegador."); }
+};
+$("huella").onclick = async () => {
+  try{
+    await navigator.credentials.get({publicKey:{challenge:azar(), userVerification:"required",
+      allowCredentials:[{type:"public-key", id:bytes64(localStorage.getItem("huella"))}]}});
+    localStorage.setItem("ok","1"); soloVer = false; iniciar();
+  }catch(e){ $("error").textContent = "No se verificó la huella. Intenta de nuevo o usa tu contraseña."; }
+};
+let espera;
+$("vfx").onclick = cerrarSuave;
+$("vf").onclick = e => { if(e.target === $("vf")) cerrarSuave(); };
+$("vf").addEventListener("cancel", e => { e.preventDefault(); cerrarSuave(); });
+$("vf").addEventListener("close", limpiarCarruseles);
+$("buscar").oninput = () => { clearTimeout(espera); espera = setTimeout(filtrar, 200); };
+$("cual").onchange = pintar;
+document.addEventListener("gesturestart", e => e.preventDefault());
+const cargarZip = () => window.JSZip ? Promise.resolve() : new Promise((ok,no) => {
+  const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+  s.onload = ok; s.onerror = () => no(new Error("revisa tu internet")); document.head.append(s);
+});
+$("realizado").onclick = async () => {
+  const b = $("realizado"); b.disabled = true; b.textContent = "Preparando…";
+  try{
+    await cargarZip();
+    const z = new JSZip(), bit = `\nBITACORAS[${Date.now()}] = ${JSON.stringify(JOVENES.map(j => j[0]).filter(bitacora))};`;
+    [0,1,2,3].forEach(s => {
+      const texto = dias(s).slice(0,5).flatMap(d => SUFIJOS.map(t => iso(d) + t))
+        .map(f => `ASISTENCIA["${f}"] = ${JSON.stringify(JOVENES.map(j => j[0]).filter(n => asistio(f,n)))};`).join("\n") + bit;
+      z.file("asistencia/asistencia-" + iso(dias(s)[0]) + ".js", texto);
+    });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(await z.generateAsync({type:"blob"}));
+    a.download = "asistencias-" + iso(new Date()) + ".zip"; a.click();
+  }catch(e){ alert("No se pudo preparar el ZIP: " + e.message); }
+  b.disabled = false; b.textContent = "Realizado";
+};
+
+async function iniciar(){
+  $("login").hidden = true; $("app").hidden = false;
+  $("lista").textContent = "Cargando la lista…";
+  $("realizado").hidden = soloVer; $("recep").hidden = soloVer; cedulas = {};
+  $("activar").hidden = soloVer || !window.PublicKeyCredential || !!localStorage.getItem("huella");
+  const hoy = Math.floor((new Date() - lunes(fecha(INICIO))) / 604800000);
+  $("cual").value = Math.min(3, Math.max(0, hoy)); local = {};
+  if(!soloVer){ db = await abrir(); await leer(); }
+  await cargarArchivos(); await cargarFotos();
+  pintar();
+  if(!soloVer){ await cargarCedulas(); pintar(); }
+}
+async function entrar(){
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode($("usuario").value.trim()+":"+$("clave").value));
+  const h = [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2,"0")).join("");
+  if(h !== HASH) return $("error").textContent = "Usuario o contraseña incorrectos.";
+  localStorage.setItem("ok","1"); soloVer = false; iniciar();
+}
+$("entrar").onclick = entrar;
+$("clave").onkeydown = e => { if(e.key === "Enter") entrar(); };
+const verComoNatural = () => { localStorage.setItem("ok","ver"); soloVer = true; iniciar(); };
+$("natural").onclick = () => { if(localStorage.getItem("yo")) verComoNatural(); else $("soy").hidden = false; };
+$("verificar").onclick = () => {
+  localStorage.setItem("yo", JSON.stringify({c:$("miCed").value.trim()})); verComoNatural();
+};
+async function esMia(c, n){
+  if(!c || !window.VERIF) return false;
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(c), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({name:"PBKDF2", salt:new TextEncoder().encode(VERIF.salt+"|"+n), iterations:600000, hash:"SHA-256"}, base, 256);
+  return btoa(String.fromCharCode(...new Uint8Array(bits))) === VERIF.h[n];
+}
+$("salir").onclick = () => { localStorage.removeItem("ok"); localStorage.removeItem("yo"); location.reload(); };
+$("huella").hidden = !localStorage.getItem("huella");
+const sesion = localStorage.getItem("ok");
+if(sesion === "ver"){ soloVer = true; iniciar(); }
+else if(sesion && !localStorage.getItem("huella")) iniciar();
+</script>
 </body>
 </html>
